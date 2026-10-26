@@ -28,6 +28,8 @@ Graph 功能目前只是有一个基本架子，非常不完善，体验不好�
 - 美化默认渲染样式
 - 考虑支持更多 graph directive 配置项
 
+> **Cross-references（仅 renderer，暂无 graph 集成）**：section target（`(name)=`）、带编号的公式标签（`$$ … $$ (label)`）以及 `{eq}` role 现已实现在 renderer（`renderer/mystRenderer.ts` + `src/core/crossRef.ts`），**未**接入 knowledge graph。后续 graph 会话应把这些 label/reference 作为图节点与边呈现，与现有的 citation / wikilink 一致。
+
 ---
 
 ## 2. 本次实现：6 个 UX fix

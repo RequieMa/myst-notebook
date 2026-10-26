@@ -3,6 +3,7 @@ import katex from 'katex';
 import { KATEX_CSS } from './generated/katexCss';
 import { isHtmlComment, renderCommentInline, renderCommentBlock } from '../src/core/mystComment';
 import { parseMathBlock } from '../src/core/mathFence';
+import { collectLabels, formatEquationRef, type LabelInfo } from '../src/core/crossRef';
 
 /** Minimal subset of VS Code's RendererContext — what we actually use. */
 interface RendererContext {
@@ -31,6 +32,7 @@ export async function activate(ctx: RendererContext) {
   }
 
   ensureKatexCss();
+  ensureCrossRefCss();
 
   markdownItRenderer.extendMarkdownIt((md: MarkdownIt) => {
     // Source normalization: markdown-it's paragraph rule greedily consumes
@@ -41,6 +43,11 @@ export async function activate(ctx: RendererContext) {
     const origParse = md.parse.bind(md);
     (md as any).parse = (src: string, env?: any) => {
       const normalized = src.replace(/([^\n])\n(:::[\s]*)$/gm, '$1\n\n$2');
+      env = env || {};
+      // Two-pass: collect all cross-reference labels from the full source
+      // before parsing, so `{eq}` references (and heading ids) resolve even
+      // when the target appears later in the document.
+      (env as any).mystLabels = collectLabels(normalized);
       return origParse(normalized, env);
     };
 
@@ -63,6 +70,29 @@ export async function activate(ctx: RendererContext) {
     });
     md.renderer.rules['myst_math_inline'] = (tokens, idx) =>
       renderMath(tokens[idx].content, false);
+
+    // MyST equation cross-reference role: `{eq}`label`` renders as a link to
+    // the numbered equation — `Equation {eq}`eq-1`` reads "Equation (1)".
+    // Unknown labels fall back to the original literal text.
+    md.inline.ruler.before('backticks', 'myst_eq_ref', (state, silent) => {
+      const m = /^\{eq\}`([^`\n]+)`/.exec(state.src.slice(state.pos));
+      if (!m) return false;
+      if (!silent) {
+        const token = state.push('myst_eq_ref', 'text', 0);
+        token.content = m[1];
+      }
+      state.pos += m[0].length;
+      return true;
+    });
+    md.renderer.rules['myst_eq_ref'] = (tokens, idx, _options, env) => {
+      const label = tokens[idx].content;
+      const labels = (env as any)?.mystLabels as Map<string, LabelInfo> | undefined;
+      const ref = labels ? formatEquationRef(label, labels) : null;
+      if (ref === null) {
+        return `{eq}\`${md.utils.escapeHtml(label)}\``;
+      }
+      return `<a href="#${md.utils.escapeHtml(label)}">${ref}</a>`;
+    };
 
     // Block math: $$ ... $$ on their own line(s), with an optional MyST
     // `$$ (label)` closer. The pure scanner (parseMathBlock) recognizes the
@@ -96,15 +126,58 @@ export async function activate(ctx: RendererContext) {
       token.map = [startLine, state.line];
       return true;
     });
-    md.renderer.rules['myst_math_block'] = (tokens, idx) => {
+    md.renderer.rules['myst_math_block'] = (tokens, idx, _options, env) => {
       const token = tokens[idx];
       const label = token.attrGet('id');
       const math = renderMath(token.content, true);
       if (label) {
-        return `<div id="${md.utils.escapeHtml(label)}" class="myst-math-block">${math}</div>\n`;
+        const labels = (env as any)?.mystLabels as Map<string, LabelInfo> | undefined;
+        const info = labels?.get(label);
+        const number = info && info.kind === 'equation' ? info.number : undefined;
+        const numberHtml =
+          number !== undefined
+            ? `<span class="myst-math-number">(${number})</span>`
+            : '';
+        return `<div id="${md.utils.escapeHtml(label)}" class="myst-math-block">${math}${numberHtml}</div>\n`;
       }
       return math + '\n';
     };
+
+    // MyST section targets: `(name)=` on its own line, immediately above a
+    // heading. The line is consumed (a `myst_target` marker token) and a core
+    // post-pass attaches the label as the heading's id, so `[](#name)` links
+    // resolve to the section.
+    md.block.ruler.before('heading', 'myst_target', (state, startLine, endLine, silent) => {
+      const startPos = state.bMarks[startLine] + state.tShift[startLine];
+      const max = state.eMarks[startLine];
+      const line = state.src.slice(startPos, max).trim();
+      const m = /^\(([^)\n]+)\)=\s*$/.exec(line);
+      if (!m) return false;
+      if (silent) return true;
+      const label = m[1].trim();
+      const token = state.push('myst_target', 'div', 0);
+      token.meta = { label };
+      token.map = [startLine, startLine + 1];
+      state.line = startLine + 1;
+      return true;
+    });
+
+    md.core.ruler.push('myst_resolve_targets', (state) => {
+      const tokens = state.tokens;
+      for (let i = 0; i < tokens.length; i++) {
+        if (tokens[i].type !== 'myst_target') continue;
+        const label = tokens[i].meta?.label as string | undefined;
+        for (let j = i + 1; j < tokens.length; j++) {
+          if (tokens[j].type === 'heading_open') {
+            if (label) tokens[j].attrSet('id', label);
+            break;
+          }
+        }
+        tokens.splice(i, 1);
+        i--;
+      }
+      return true;
+    });
 
     // ::: colon-fence directives (admonitions, callouts, etc.)
     //
@@ -260,5 +333,23 @@ function ensureKatexCss(): void {
   const style = document.createElement('style');
   style.id = 'katex-css';
   style.textContent = KATEX_CSS;
+  document.head.appendChild(style);
+}
+
+function ensureCrossRefCss(): void {
+  if (typeof document === 'undefined') return;
+  if (document.getElementById('myst-cross-ref-css')) return;
+  const style = document.createElement('style');
+  style.id = 'myst-cross-ref-css';
+  style.textContent = `
+.myst-math-block {
+  display: flex;
+  align-items: center;
+}
+.myst-math-number {
+  margin-left: auto;
+  padding-left: 0.75em;
+}
+`;
   document.head.appendChild(style);
 }
