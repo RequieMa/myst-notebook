@@ -96,7 +96,7 @@ export class MystController {
 
     const specs = await listEnvironments();
     const storedDefault = this.memento.get<string>(DEFAULT_ENV_KEY);
-    const decision = resolveKernel({
+    let decision = resolveKernel({
       workspaceDefaultId: storedDefault,
       availableSpecs: specs,
     });
@@ -111,37 +111,61 @@ export class MystController {
 
     let chosenSpec: KernelSpecInfo | undefined;
     let persist = false;
-    switch (decision.kind) {
-      case 'use':
-      case 'needsIpykernel':
-        chosenSpec = specs.find((s) => s.id === decision.specId);
-        persist = false;
-        break;
-      case 'pick':
-        chosenSpec = await pickKernel(specs, workspaceRoot);
-        if (chosenSpec === undefined) {
-          log('[kernel] pick dismissed');
+
+    // Loop so an unsuitable pick (e.g. an externally-managed interpreter) lets
+    // the user re-select in place instead of failing and requiring a re-run.
+    for (;;) {
+      // Narrow a per-iteration snapshot: `decision` is reassigned below for
+      // re-pick, so switch on the immutable snapshot to keep TS's discriminant
+      // narrowing valid across the loop.
+      const current = decision;
+      switch (current.kind) {
+        case 'use':
+        case 'needsIpykernel':
+          chosenSpec = specs.find((s) => s.id === current.specId);
+          persist = false;
+          break;
+        case 'pick':
+          chosenSpec = await pickKernel(specs, workspaceRoot);
+          if (chosenSpec === undefined) {
+            log('[kernel] pick dismissed');
+            return undefined;
+          }
+          persist = true;
+          break;
+        case 'none':
+          vscode.window.showErrorMessage(messageFor('noPython'));
+          return undefined;
+        default: {
+          const _never: never = current;
+          void _never;
           return undefined;
         }
-        persist = true;
-        break;
-      case 'none':
-        vscode.window.showErrorMessage(messageFor('noPython'));
-        return undefined;
-      default: {
-        const _never: never = decision;
-        void _never;
+      }
+
+      if (chosenSpec === undefined) {
+        log('[kernel] chosen spec not found');
         return undefined;
       }
-    }
 
-    if (chosenSpec === undefined) {
-      log('[kernel] chosen spec not found');
-      return undefined;
-    }
-
-    if (!(await ensureRuntime(chosenSpec))) {
-      return undefined;
+      const runtime = await ensureRuntime(chosenSpec);
+      if (runtime.kind === 'externallyManaged') {
+        const choice = await vscode.window.showWarningMessage(
+          messageFor('externallyManaged'),
+          { modal: true },
+          'Select another environment'
+        );
+        if (choice !== 'Select another environment') {
+          return undefined;
+        }
+        // Re-pick: force the picker branch on the next iteration.
+        decision = { kind: 'pick', reason: 'no-default' };
+        continue;
+      }
+      if (runtime.kind !== 'ok') {
+        return undefined;
+      }
+      break;
     }
 
     if (chosenSpec.interpreterPath === undefined) {

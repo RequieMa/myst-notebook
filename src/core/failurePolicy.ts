@@ -42,6 +42,35 @@ function condaEnvName(interpreterPath: string): string | undefined {
 }
 
 /**
+ * Heuristic: is `interpreterPath` a read-only, externally-managed base Python
+ * (PEP 668) that must NOT be installed into? Covers uv-managed base CPython and
+ * Homebrew Python — the two toolchains whose base interpreters carry the
+ * `EXTERNALLY-MANAGED` marker. A runtime marker-file check in `envSetup.ts`
+ * complements this for interpreters whose path shape is not recognized here.
+ *
+ * Virtual environments (`.venv`, conda envs) are always installable and return
+ * false, even when created from one of these base interpreters.
+ */
+export function isExternallyManagedPath(interpreterPath: string): boolean {
+  // uv base CPython — default install dirs (Linux/macOS: ~/.local/share/uv/python,
+  // Windows: %LOCALAPPDATA%\uv\python).
+  if (
+    interpreterPath.includes('/.local/share/uv/') ||
+    interpreterPath.includes('\\uv\\python\\')
+  ) {
+    return true;
+  }
+
+  // Homebrew Python (macOS / Linux linuxbrew) — PEP 668 externally managed.
+  const lower = interpreterPath.toLowerCase();
+  if (lower.includes('homebrew') || lower.includes('linuxbrew')) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
  * Build the ordered list of install commands to try.
  *
  * The chain encodes the fallback priority:
@@ -114,6 +143,7 @@ export type FailureKind =
   | 'installStillMissing'
   | 'installTaskError'
   | 'installFailed'
+  | 'externallyManaged'
   | 'serverStartFailed'
   | 'restartFailed'
   | 'noActiveKernel';
@@ -127,6 +157,7 @@ export const FAILURE_KINDS: readonly FailureKind[] = [
   'installStillMissing',
   'installTaskError',
   'installFailed',
+  'externallyManaged',
   'serverStartFailed',
   'restartFailed',
   'noActiveKernel',
@@ -149,6 +180,8 @@ const MESSAGES: Record<FailureKind, string> = {
     'MyST Notebook: runtime install error. Check the "MyST Notebook" output channel for details.',
   installFailed:
     'MyST Notebook: failed to install ipykernel and jupyter-server. Check the "MyST Notebook" output channel for details.',
+  externallyManaged:
+    'MyST Notebook: this Python is an externally managed installation (e.g. a uv or Homebrew base Python) and cannot be modified. Select a virtual environment instead.',
   serverStartFailed:
     'MyST Notebook: failed to start a Jupyter kernel. See the "MyST Notebook" output for details.',
   restartFailed:

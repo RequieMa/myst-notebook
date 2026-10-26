@@ -5,6 +5,7 @@ import {
   installOutcome,
   deriveCellSuccess,
   messageFor,
+  isExternallyManagedPath,
   FAILURE_KINDS,
 } from './failurePolicy';
 
@@ -144,6 +145,44 @@ describe('deriveCellSuccess', () => {
   });
 });
 
+describe('isExternallyManagedPath', () => {
+  it('detects a uv-managed base Python (Linux/macOS)', () => {
+    expect(
+      isExternallyManagedPath(
+        '/home/billma/.local/share/uv/python/cpython-3.14.4-linux-x86_64-gnu/bin/python'
+      )
+    ).toBe(true);
+  });
+
+  it('detects a uv-managed base Python (Windows)', () => {
+    expect(
+      isExternallyManagedPath(
+        'C:\\Users\\billma\\AppData\\Local\\uv\\python\\cpython-3.14.4-windows-x86_64-none\\python.exe'
+      )
+    ).toBe(true);
+  });
+
+  it('detects Homebrew Python (macOS and Linux)', () => {
+    expect(isExternallyManagedPath('/opt/homebrew/bin/python3.12')).toBe(true);
+    expect(
+      isExternallyManagedPath('/home/linuxbrew/.linuxbrew/opt/python@3.12/bin/python3.12')
+    ).toBe(true);
+  });
+
+  it('does NOT flag a virtual environment', () => {
+    expect(isExternallyManagedPath('/home/user/project/.venv/bin/python')).toBe(false);
+  });
+
+  it('does NOT flag a conda env', () => {
+    expect(isExternallyManagedPath('/opt/conda/envs/myenv/bin/python')).toBe(false);
+  });
+
+  it('does NOT flag a pyenv or system Python', () => {
+    expect(isExternallyManagedPath('/usr/bin/python3')).toBe(false);
+    expect(isExternallyManagedPath('/home/user/.pyenv/versions/3.12.0/bin/python')).toBe(false);
+  });
+});
+
 describe('messageFor', () => {
   it('every FailureKind maps to a non-empty string mentioning MyST', () => {
     for (const kind of FAILURE_KINDS) {
@@ -165,5 +204,9 @@ describe('messageFor', () => {
     for (const kind of FAILURE_KINDS) {
       expect(messageFor(kind)).toMatch(/^MyST Notebook:/);
     }
+  });
+  it('externallyManaged message tells the user to select a different environment', () => {
+    expect(messageFor('externallyManaged')).toMatch(/externally managed/i);
+    expect(messageFor('externallyManaged')).toMatch(/virtual environment/i);
   });
 });

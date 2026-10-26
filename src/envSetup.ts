@@ -24,6 +24,7 @@ import {
   type InstallCommand,
   installOutcome,
   messageFor,
+  isExternallyManagedPath,
 } from './core/failurePolicy';
 
 // ---------------------------------------------------------------------------
@@ -43,6 +44,28 @@ function importSucceeds(interpreterPath: string, moduleName: string): Promise<bo
       // err is set on non-zero exit AND on spawn failure (ENOENT etc.); both mean
       // the module is not importable in this interpreter as far as we care.
       resolve(err === null);
+    });
+  });
+}
+
+/**
+ * Check for the PEP 668 `EXTERNALLY-MANAGED` marker via the interpreter's own
+ * sysconfig, so the layout does not matter (uv base, Homebrew, Debian system
+ * Python, etc. all place the marker at `<stdlib>/EXTERNALLY-MANAGED`).
+ *
+ * Best-effort supplement to the deterministic `isExternallyManagedPath` path
+ * heuristic: any failure (spawn error, non-zero exit) resolves `false` so the
+ * install chain still runs and surfaces its own error.
+ */
+function hasExternallyManagedMarker(interpreterPath: string): Promise<boolean> {
+  const script =
+    'import os, sysconfig\n' +
+    'marker = os.path.join(sysconfig.get_path("stdlib"), "EXTERNALLY-MANAGED")\n' +
+    'print("EXTERNALLY-MANAGED" if os.path.exists(marker) else "")';
+  return new Promise<boolean>((resolve) => {
+    execFile(interpreterPath, ['-c', script], (err, stdout) => {
+      if (err) return resolve(false);
+      resolve(stdout.trim() === 'EXTERNALLY-MANAGED');
     });
   });
 }
@@ -174,23 +197,32 @@ function execAsync(command: string): Promise<{ stdout: string; stderr: string }>
 // Step 3: ensure both packages present (prompt + install missing subset)
 // ---------------------------------------------------------------------------
 
+export type EnsureRuntimeResult =
+  | { kind: 'ok' }
+  | { kind: 'externallyManaged' }
+  | { kind: 'failed' };
+
 /**
  * Ensure both ipykernel + jupyter-server are present in the env backing `spec`.
  *
- * - Unknown interpreter path → warn + return false.
- * - Probe; if nothing missing → return true.
+ * - Unknown interpreter path → warn + `failed`.
+ * - Probe; if nothing missing → `ok`.
+ * - Externally-managed interpreter (read-only, PEP 668) → `externallyManaged`
+ *   WITHOUT prompting here — the controller owns the re-select UI.
  * - Otherwise modal-confirm, install the missing subset via the Tasks API
- *   (visible terminal, real exit code), then re-probe.
- * - Returns true ONLY IF the install exited 0 AND a fresh probe reports BOTH present.
+ *   (visible terminal, real exit code), then re-probe → `ok` or `failed`.
+ *
+ * The caller maps `externallyManaged` to a re-select prompt; all other failure
+ * kinds carry their own user message already.
  */
-export async function ensureRuntime(spec: KernelSpecInfo): Promise<boolean> {
+export async function ensureRuntime(spec: KernelSpecInfo): Promise<EnsureRuntimeResult> {
   log('[envSetup] ensureRuntime called for spec id=' + spec.id);
 
   // Guard: unknown interpreter path — we cannot probe or install without it.
   if (spec.interpreterPath === undefined) {
     log('[envSetup] ensureRuntime: interpreterPath is undefined, cannot proceed');
     await vscode.window.showWarningMessage(messageFor('unknownInterpreter'));
-    return false;
+    return { kind: 'failed' };
   }
 
   const interpreterPath = spec.interpreterPath;
@@ -199,10 +231,22 @@ export async function ensureRuntime(spec: KernelSpecInfo): Promise<boolean> {
 
   if (missing.length === 0) {
     log('[envSetup] ensureRuntime: runtime ok (both packages present)');
-    return true;
+    return { kind: 'ok' };
   }
 
   log('[envSetup] ensureRuntime: missing set = ' + missing.join(', '));
+
+  // Externally-managed interpreters (uv base, Homebrew, Debian system Python)
+  // are read-only: pip and uv both refuse to install into them (PEP 668). Tell
+  // the user to re-select a suitable environment instead of burning through the
+  // install chain and failing generically.
+  const externallyManaged =
+    isExternallyManagedPath(interpreterPath) ||
+    (await hasExternallyManagedMarker(interpreterPath));
+  if (externallyManaged) {
+    log('[envSetup] ensureRuntime: interpreter is externally managed, skipping install');
+    return { kind: 'externallyManaged' };
+  }
 
   // Modal confirm before touching the user's environment.
   const answer = await vscode.window.showInformationMessage(
@@ -213,7 +257,7 @@ export async function ensureRuntime(spec: KernelSpecInfo): Promise<boolean> {
 
   if (answer !== 'Install') {
     log('[envSetup] ensureRuntime: user declined install');
-    return false;
+    return { kind: 'failed' };
   }
 
   const commands = buildInstallCommands(interpreterPath, missing);
@@ -251,7 +295,7 @@ export async function ensureRuntime(spec: KernelSpecInfo): Promise<boolean> {
       const outcome = installOutcome(0, after);
       if (outcome.ok) {
         log(`[envSetup] ensureRuntime: ${label} succeeded`);
-        return true;
+        return { kind: 'ok' };
       }
       log(
         `[envSetup] ensureRuntime: ${label} exit 0 but re-probe still missing: ` +
@@ -263,5 +307,5 @@ export async function ensureRuntime(spec: KernelSpecInfo): Promise<boolean> {
   // None of the commands succeeded.
   log('[envSetup] ensureRuntime: all install methods failed');
   await vscode.window.showWarningMessage(messageFor('installFailed'));
-  return false;
+  return { kind: 'failed' };
 }
