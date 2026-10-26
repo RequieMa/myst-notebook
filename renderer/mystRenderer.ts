@@ -4,6 +4,8 @@ import { KATEX_CSS } from './generated/katexCss';
 import { isHtmlComment, renderCommentInline, renderCommentBlock } from '../src/core/mystComment';
 import { parseMathBlock } from '../src/core/mathFence';
 import { collectLabels, formatEquationRef, type LabelInfo } from '../src/core/crossRef';
+import { installFootnotes } from './footnotePlugin';
+import { installFrontmatter } from './frontmatterPlugin';
 
 /** Minimal subset of VS Code's RendererContext — what we actually use. */
 interface RendererContext {
@@ -35,6 +37,12 @@ export async function activate(ctx: RendererContext) {
   ensureCrossRefCss();
 
   markdownItRenderer.extendMarkdownIt((md: MarkdownIt) => {
+    // Additive plugins: footnotes and frontmatter (each idempotent; frontmatter
+    // monkey-patches md.parse, so it must run BEFORE the cross-ref patch below
+    // captures md.parse — this keeps the chain compose-correct).
+    installFootnotes(md);
+    installFrontmatter(md);
+
     // Source normalization: markdown-it's paragraph rule greedily consumes
     // consecutive non-blank lines, so a `:::` closer immediately after a
     // text line would be swallowed as paragraph content and never reach our
