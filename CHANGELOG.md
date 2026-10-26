@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.8] - 2026-10-26
+
+### Fixed
+- **Labeled `$$ … $$ (label)` equations no longer swallow the rest of the document** — MyST/Jupyter Book number an equation by putting the label on the closing fence (`$$ … $$ (eq-1)`), which the renderer and cell splitter did not recognize as a terminator, so every line below the equation was absorbed as math content. The `$$` closer now accepts an optional `(label)`.
+
+### Added
+- **Labeled equations expose an anchor** — the `(label)` is emitted as an `id` on the rendered math block, so `[](#label)` and `[text](#label)` links resolve to the equation.
+- **Externally-managed Python detection** — read-only base interpreters (uv `~/.local/share/uv/python`, Homebrew, and any PEP 668 `EXTERNALLY-MANAGED` environment) are now detected before the install attempt. Instead of failing through pip → uv, the extension shows a clear message and tells you to select a virtual environment.
+
 ## [0.2.7] - 2026-10-09
 
 ### Fixed

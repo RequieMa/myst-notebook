@@ -64,11 +64,28 @@ Forked from Foam (foam-core), adapted for MyST. `graph/index.ts` bootstraps a Fo
 
 ### Renderer (`renderer/mystRenderer.ts`)
 
-A markdown-it plugin that extends VS Code's built-in notebook renderer with inline `$...$` and block `$$...$$` math (KaTeX) and `{code-cell}` fence rendering. **MyST colon-fence directives** (`:::{note}`, `:::{warning}`, etc.) are intentionally NOT rendered — VS Code's notebook renderer uses `md.renderInline()` which skips block-level processing. They appear as source text and are handled at build time by `jupyter-book build`.
+A markdown-it plugin that extends VS Code's built-in notebook renderer. It adds:
+
+- **Inline math** `$...$` and **block math** `$$...$$` via KaTeX. A block may close
+  with a MyST label (`$$ … $$ (label)`); the label is exposed as an `id` on the
+  rendered block so `#label` cross-references resolve. Fence detection (bare `$$`
+  and labeled `$$ (label)`) is shared with the block splitter via the pure
+  `src/core/mathFence.ts` module.
+- **MyST colon-fence directives** (`:::{note}`, `:::{warning}`, `:::{tip}`, etc.)
+  rendered as styled admonition boxes (icon + color per type). A `:::{dropdown}`
+  directive goes through the same path and renders as a *static* admonition, not a
+  collapsible widget.
+- **`{code-cell}` fences** shown as plain `<pre>` code (execution is handled by the
+  controller, not the renderer).
+- **HTML comments** rendered visibly (see `mystComment.ts`).
+
+MyST **role** syntax (`{eq}`…``, `{cite}`…`) and **target labels** (`(name)=`) are
+NOT rendered inline — `{cite}` roles are surfaced only in the knowledge graph, and
+target labels appear as source text.
 
 ### Test structure
 
-- Unit tests: `src/**/*.test.ts`, run via vitest. VS Code is stubbed (`src/__stubs__/vscode.ts`). Core modules (`blockSplitter`, `serializer`, `kernelResolution`, `tags`, `shorthand`, etc.) are tested pure.
+- Unit tests: `src/**/*.test.ts`, run via vitest. VS Code is stubbed (`src/__stubs__/vscode.ts`). Core modules (`blockSplitter`, `serializer`, `kernelResolution`, `tags`, `shorthand`, `mathFence`, etc.) are tested pure.
 - Integration/smoke tests: `src/test/smoke.test.ts`, run via `@vscode/test-cli` in a real VS Code instance. Needs `npm run build` first.
 
 ## Key constraints
