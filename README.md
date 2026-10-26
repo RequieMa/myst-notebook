@@ -205,6 +205,12 @@ myst-notebook/
 
 ---
 
+## Acknowledgments
+
+- **`myst-showcase.md`** — the example document used to exercise MyST Notebook's rendering (frontmatter, admonitions, numbered equations, cross-references, footnotes) is contributed by [@calebx89](https://github.com/calebx89) via [this Gist](https://gist.github.com/calebx89/7dab080116f5093b2d60377bed339c94). Thanks for the thorough MyST showcase!
+
+---
+
 ## Why I Built This
 
 I write technical documents in MyST, and every existing workflow forced the same compromise: write blind in a plain editor, then run a build to see if it looked right. Preview panes split my attention; Jupyter pulled me into a browser; Quarto and JupyterBook made me stop and compile. None of them let me *write* the way the document actually reads.
