@@ -136,12 +136,13 @@ describe('parseFrontmatter — no frontmatter', () => {
 });
 
 describe('frontmatterCard', () => {
-  it('collects title, subtitle, author, date and kernel', () => {
+  it('collects title, subtitle, author, date, source and kernel', () => {
     const card = frontmatterCard({
       title: 'Statistical Dynamics',
       subtitle: 'A Field Guide',
       author: ['Ada Lovelace', 'Grace Hopper'],
       date: new Date('2024-01-31T00:00:00.000Z'),
+      source: 'https://gist.github.com/calebx89/abc',
       kernelspec: { name: 'python3', display_name: 'Python 3 (ipykernel)' },
     });
 
@@ -150,7 +151,14 @@ describe('frontmatterCard', () => {
     expect(card.fields).toEqual([
       { label: 'Author', value: 'Ada Lovelace, Grace Hopper' },
       { label: 'Date', value: '2024-01-31' },
+      { label: 'Source', value: 'https://gist.github.com/calebx89/abc' },
       { label: 'Kernel', value: 'Python 3 (ipykernel) — python3' },
+    ]);
+  });
+
+  it('includes a source URL as a Source field', () => {
+    expect(frontmatterCard({ source: 'https://gist.github.com/calebx89/x' }).fields).toEqual([
+      { label: 'Source', value: 'https://gist.github.com/calebx89/x' },
     ]);
   });
 

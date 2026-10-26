@@ -207,7 +207,7 @@ myst-notebook/
 
 ## Acknowledgments
 
-- **`myst-showcase.md`** — the example document used to exercise MyST Notebook's rendering (frontmatter, admonitions, numbered equations, cross-references, footnotes) is contributed by [@calebx89](https://github.com/calebx89) via [this Gist](https://gist.github.com/calebx89/7dab080116f5093b2d60377bed339c94). Thanks for the thorough MyST showcase!
+- **[`myst-showcase.md`](./myst-showcase.md)** — the example document used to exercise MyST Notebook's rendering (frontmatter, admonitions, numbered equations, cross-references, footnotes) is contributed by [@calebx89](https://github.com/calebx89) via [this Gist](https://gist.github.com/calebx89/7dab080116f5093b2d60377bed339c94). Thanks for the thorough MyST showcase!
 
 ---
 

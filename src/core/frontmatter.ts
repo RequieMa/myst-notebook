@@ -180,6 +180,9 @@ export function frontmatterCard(data: Record<string, unknown>): FrontmatterCard 
   const date = formatDate(data.date);
   if (date) card.fields.push({ label: 'Date', value: date });
 
+  const source = toText(data.source);
+  if (source) card.fields.push({ label: 'Source', value: source });
+
   const kernel = formatKernel(data.kernelspec);
   if (kernel) card.fields.push({ label: 'Kernel', value: kernel });
 
