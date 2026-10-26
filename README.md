@@ -49,6 +49,9 @@ To make MyST Notebook the default for `.md` files: **Command Palette → Configu
 |------------|-------------|------------|
 | **Inline rendering** | Prose and math (`$…$`, `$$…$$`) render in place when you move focus | Just type, then move to another cell |
 | **`:::` directive rendering** | Admonitions (`:::{note}`, `:::{warning}`, `:::{tip}`, `:::{danger}`, etc.) render inline with colored borders, icons, and full markdown body content | Type `:::{note}` then your content, close with `:::` |
+| **Cross-references** | Section targets `(name)=`, numbered equations `$$…$$ (label)`, and the `{eq}` role resolve as anchors/links within a cell | Put `(name)=` above a heading, label equations with `$$…$$ (label)`, reference them with the `{eq}` role |
+| **Footnotes** | `[^1]` references render as superscripts with their definitions at the bottom of the cell | Write `text[^1]` and a `[^1]: note` definition in the same block |
+| **Frontmatter card** | A leading YAML block renders as a compact metadata card instead of raw YAML | Open the file with `---`, then `title:` / `author:` / `date:` … then `---` |
 | **Executable code cells** | `{code-cell}` blocks run through Jupyter, output streams live | `Ctrl+Shift+E` to insert, `Shift+Enter` to run, or click `▶ Run` on the cell |
 | **▶ Run button** | Every code cell has a `▶ Run` button at its bottom-right corner that shows `⏳ Running...` while the cell executes | Click `▶ Run` to execute that cell |
 | **Quick-edit** | Switching to a markup cell auto-enters edit mode | Click a different cell, or press Enter on the current one |
