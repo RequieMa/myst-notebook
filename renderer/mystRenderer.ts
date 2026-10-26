@@ -2,6 +2,7 @@ import type MarkdownIt from 'markdown-it';
 import katex from 'katex';
 import { KATEX_CSS } from './generated/katexCss';
 import { isHtmlComment, renderCommentInline, renderCommentBlock } from '../src/core/mystComment';
+import { parseMathBlock } from '../src/core/mathFence';
 
 /** Minimal subset of VS Code's RendererContext — what we actually use. */
 interface RendererContext {
@@ -63,42 +64,47 @@ export async function activate(ctx: RendererContext) {
     md.renderer.rules['myst_math_inline'] = (tokens, idx) =>
       renderMath(tokens[idx].content, false);
 
-    // Block math: $$ ... $$ on their own line(s)
+    // Block math: $$ ... $$ on their own line(s), with an optional MyST
+    // `$$ (label)` closer. The pure scanner (parseMathBlock) recognizes the
+    // labeled closer so it terminates the block instead of swallowing the
+    // rest of the document.
     md.block.ruler.before('fence', 'myst_math_block', (state, startLine, endLine, silent) => {
       const startPos = state.bMarks[startLine] + state.tShift[startLine];
       const max = state.eMarks[startLine];
       const line = state.src.slice(startPos, max).trim();
       if (!line.startsWith('$$')) return false;
 
-      const singleLine = line.length > 4 && line.endsWith('$$');
-      let nextLine = startLine;
-      let content = '';
-      if (singleLine) {
-        content = line.slice(2, -2).trim();
-      } else {
-        nextLine = startLine + 1;
-        const buf: string[] = [];
-        for (; nextLine < endLine; nextLine++) {
-          const p = state.bMarks[nextLine] + state.tShift[nextLine];
-          const m = state.eMarks[nextLine];
-          const l = state.src.slice(p, m);
-          if (l.trim().endsWith('$$')) {
-            buf.push(l.slice(0, l.lastIndexOf('$$')));
-            break;
-          }
-          buf.push(l);
-        }
-        content = buf.join('\n').trim();
+      // Collect the raw (unindented) lines and hand off to the pure scanner.
+      const lines: string[] = [];
+      for (let i = startLine; i < endLine; i++) {
+        const p = state.bMarks[i] + state.tShift[i];
+        const m = state.eMarks[i];
+        lines.push(state.src.slice(p, m));
       }
+
+      const parsed = parseMathBlock(lines, 0, lines.length);
       if (silent) return true;
-      state.line = singleLine ? startLine + 1 : Math.min(nextLine + 1, endLine);
+
+      const end =
+        parsed && parsed.closeIndex >= 0 ? startLine + parsed.closeIndex + 1 : endLine;
+      state.line = end;
       const token = state.push('myst_math_block', 'div', 0);
-      token.content = content;
+      token.content = parsed ? parsed.content : '';
+      if (parsed && parsed.label !== undefined) {
+        token.attrSet('id', parsed.label);
+      }
       token.map = [startLine, state.line];
       return true;
     });
-    md.renderer.rules['myst_math_block'] = (tokens, idx) =>
-      renderMath(tokens[idx].content, true) + '\n';
+    md.renderer.rules['myst_math_block'] = (tokens, idx) => {
+      const token = tokens[idx];
+      const label = token.attrGet('id');
+      const math = renderMath(token.content, true);
+      if (label) {
+        return `<div id="${md.utils.escapeHtml(label)}" class="myst-math-block">${math}</div>\n`;
+      }
+      return math + '\n';
+    };
 
     // ::: colon-fence directives (admonitions, callouts, etc.)
     //

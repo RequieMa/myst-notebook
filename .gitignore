@@ -28,6 +28,12 @@ coverage/
 # User bibliography data (Zotero export / CSL JSON)
 csl-data.json
 
+# Runtime-generated user data (saved LaTeX snippets)
+.vscode/myst-symbols.json
+
+# One-off scratch showcase fixtures dropped into the repo root
+7dab080116f5093b2d60377bed339c94/
+
 # Graph test fixtures
 test-graph/
 

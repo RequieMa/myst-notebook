@@ -102,6 +102,19 @@ describe('splitBlocks — $$ display math', () => {
     const blocks = splitBlocks(text);
     expect(blocks.map((b) => b.text)).toEqual(['Before.', '$$\nx^2\n$$', 'After.']);
   });
+
+  it('closes a $$ block at a labeled $$ (eq-1) closer', () => {
+    const text = 'Before.\n\n$$\nx^2\n$$ (eq-1)\n\nAfter.';
+    const blocks = splitBlocks(text);
+    expect(blocks.map((b) => b.text)).toEqual(['Before.', '$$\nx^2\n$$ (eq-1)', 'After.']);
+  });
+
+  it('does NOT split a $$ block that closes with a label and contains a blank line', () => {
+    const text = '$$\na = 1\n\nb = 2\n$$ (eq-1)';
+    const blocks = splitBlocks(text);
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0].text).toBe(text);
+  });
 });
 
 describe('splitBlocks — $$ display math, corner cases', () => {
@@ -311,6 +324,10 @@ describe('hasOpenConstruct — Enter-split gate contract', () => {
   it('allows split after a complete $$ block', () => {
     expect(hasOpenConstruct('$$\n\\alpha\n$$')).toBe(false);
     expect(hasOpenConstruct('Some text\n$$\nx\n$$')).toBe(false);
+  });
+
+  it('allows split after a labeled $$ (eq-1) closer', () => {
+    expect(hasOpenConstruct('$$\nx\n$$ (eq-1)')).toBe(false);
   });
 
   it('blocks split inside an unclosed ::: directive', () => {

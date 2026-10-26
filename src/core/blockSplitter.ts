@@ -1,3 +1,5 @@
+import { isMathFenceLine } from './mathFence';
+
 export type BlockKind = 'prose' | 'code';
 
 export interface Block {
@@ -29,11 +31,6 @@ function backtickFence(line: string): { fence: boolean; codeCell: boolean; lang?
   const cc = CODE_CELL_RE.exec(t);
   const bare = /^`{3,}\s*$/.test(t);
   return { fence: true, codeCell: !!cc, lang: cc?.[2], len, bare };
-}
-
-/** A line that is exactly a `$$` display-math fence marker (its own line). */
-function isMathFence(line: string): boolean {
-  return line.trim() === '$$';
 }
 
 /**
@@ -85,9 +82,9 @@ export function splitBlocks(text: string): Block[] {
       continue;
     }
 
-    // Display-math `$$` block: a `$$`-only line toggles math mode; blank lines
-    // inside it must not split the block.
-    if (isMathFence(line)) {
+    // Display-math `$$` block: a `$$` (or labeled `$$ (eq-1)`) fence line toggles
+    // math mode; blank lines inside it must not split the block.
+    if (isMathFenceLine(line)) {
       current.push(line);
       inMath = !inMath;
       continue;
@@ -154,7 +151,7 @@ export function hasOpenConstruct(textBeforeCursor: string): boolean {
       }
       continue;
     }
-    if (isMathFence(line)) {
+    if (isMathFenceLine(line)) {
       inMath = !inMath;
       continue;
     }
