@@ -117,6 +117,30 @@ describe('splitBlocks — $$ display math', () => {
   });
 });
 
+describe('splitBlocks — footnote definitions stay with preceding block', () => {
+  it('keeps a footnote definition in the same block as its reference', () => {
+    const text = 'Ref here.[^a]\n\n[^a]: the note text\n';
+    const blocks = splitBlocks(text);
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0].text).toBe('Ref here.[^a]\n\n[^a]: the note text');
+  });
+
+  it('keeps consecutive footnote definitions attached to the preceding block', () => {
+    const text = 'Refs[^a] and[^b].\n\n[^a]: first\n\n[^b]: second\n';
+    const blocks = splitBlocks(text);
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0].text).toBe('Refs[^a] and[^b].\n\n[^a]: first\n\n[^b]: second');
+  });
+
+  it('does not merge a footnote definition into a code block that precedes it', () => {
+    const text = '```{code-cell} python\nx = 1\n```\n\n[^a]: a note\n';
+    const blocks = splitBlocks(text);
+    expect(blocks).toHaveLength(2);
+    expect(blocks[0].kind).toBe('code');
+    expect(blocks[1].text).toBe('[^a]: a note');
+  });
+});
+
 describe('splitBlocks — $$ display math, corner cases', () => {
   it('does NOT split an EMPTY $$ block that wraps a blank line', () => {
     // The exact shape the user hit: `$$\n\n$$` must stay one cell, not shatter.

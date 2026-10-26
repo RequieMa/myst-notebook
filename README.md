@@ -195,6 +195,8 @@ myst-notebook/
 
 - **Clicking an already-selected markup cell** does not auto-enter edit mode (VS Code API limitation — no public method to detect clicks on rendered webview content). Switch to a different cell, press Enter, or use the cell toolbar Edit button.
 - **Relative local image paths** in `figure`/`image` directives may not resolve in the renderer sandbox. Use absolute `https://` URLs or data URIs.
+- **Cross-cell links and anchors don't navigate in the editor** — VS Code's notebook renderer renders each cell independently and does not resolve `#fragment` links (`[](#label)`, `{eq}`…`` links, heading anchors) across cells or scroll to them. They resolve correctly in the built output (`jupyter-book build` / MyST build), but inside the notebook editor a reference must be in the **same cell** as its target to show as a resolved link.
+- **Footnotes must be in the same cell as their references** — the cell splitter keeps a `[^label]:` definition attached to the immediately preceding paragraph, but a definition placed further away (a different blank-line-separated block) renders in its own cell and its references won't find it.
 - **CRLF line endings** are out of scope for v1 (LF assumed).
 - **Blank-line normalization** between blocks is canonicalized to one blank line on first save. Already-canonical files round-trip byte-for-byte.
 

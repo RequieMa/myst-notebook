@@ -121,6 +121,26 @@ export function splitBlocks(text: string): Block[] {
   // EOF: a code cell takes precedence if one is open
   if (pendingCode) flushCode(pendingCode.lang);
   else flushProse();
+
+  // A markdown footnote definition (`[^label]: …`) only works when it renders
+  // in the same cell as its reference — markdown-it renders per-cell, so a
+  // definition split into its own cell can never be found by a reference in an
+  // earlier cell. Merge a footnote-definition block into the immediately
+  // preceding prose block (joining with the original blank line) so the common
+  // "ref … blank … def" shape stays one cell. Never merge into a code cell.
+  const footnoteDefRe = /^\[\^[^\]\s]+\]:/;
+  for (let i = 1; i < blocks.length; i++) {
+    if (
+      blocks[i].kind === 'prose' &&
+      blocks[i - 1].kind === 'prose' &&
+      footnoteDefRe.test(blocks[i].text.trimStart())
+    ) {
+      blocks[i - 1].text = blocks[i - 1].text + '\n\n' + blocks[i].text;
+      blocks.splice(i, 1);
+      i--;
+    }
+  }
+
   return blocks;
 }
 
