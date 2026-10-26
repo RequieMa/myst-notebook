@@ -8,6 +8,9 @@
 ### Added
 - **Labeled equations expose an anchor** — the `(label)` is emitted as an `id` on the rendered math block, so `[](#label)` and `[text](#label)` links resolve to the equation.
 - **Externally-managed Python detection** — read-only base interpreters (uv `~/.local/share/uv/python`, Homebrew, and any PEP 668 `EXTERNALLY-MANAGED` environment) are now detected before the install attempt. Instead of failing through pip → uv, the extension shows a clear message and tells you to select a virtual environment.
+- **MyST cross-references** — `(name)=` targets now attach an `id` to the following heading (so `#name` links resolve); labeled `$$ … $$ (label)` equations get sequential `(N)` numbers shown beside the equation; and the `{eq}`label`` role renders as a link to that number. Forward references work, and unknown labels fall back to literal text.
+- **Markdown footnotes** — `[^1]` references and `[^1]: …` definitions now render via `markdown-it-footnote`.
+- **YAML frontmatter metadata card** — a leading `--- … ---` block now renders as a compact document-metadata card (title/subtitle/author/date/kernel) instead of a raw-YAML heading.
 
 ## [0.2.7] - 2026-10-09
 
