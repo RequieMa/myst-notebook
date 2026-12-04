@@ -29,7 +29,7 @@ Three bundles produced by `esbuild.js` from a single `npm run build`:
 
 ### Activation flow (`src/extension.ts`)
 
-`activate()` wires everything in order: serializer → controller (execution) → kernel commands → Enter-split → insert-cell commands → workspace chrome → math palette/completion/linter → Zotero setup → onboarding → graph features. Each subsystem is a self-contained registration call; the function is long but flat.
+`activate()` wires everything in order: serializer → controller (execution) → kernel commands → Enter-split → insert-cell commands → cell UX (status bar, single-click edit, dropdown keys, font size, multi-select) → workspace chrome → math palette/completion/linter → Zotero setup → onboarding → graph features. Each subsystem is a self-contained registration call; the function is long but flat.
 
 ### Serialization round-trip (`src/core/serializer.ts` + `src/mystSerializer.ts`)
 
@@ -72,21 +72,28 @@ A markdown-it plugin that extends VS Code's built-in notebook renderer. It adds:
   and labeled `$$ (label)`) is shared with the block splitter via the pure
   `src/core/mathFence.ts` module.
 - **MyST colon-fence directives** (`:::{note}`, `:::{warning}`, `:::{tip}`, etc.)
-  rendered as styled admonition boxes (icon + color per type). A `:::{dropdown}`
-  directive goes through the same path and renders as a *static* admonition, not a
-  collapsible widget.
+  rendered as styled admonition boxes (icon + color per type). `:::{dropdown} Title`
+  renders as a native `<details>`/`<summary>` block instead (collapsible without
+  JavaScript; `:open:` maps to the native attribute). A directive stack keeps nested
+  dropdowns/admonitions balanced.
+- **Dropdown interaction** — single click selects the cell and toggles the disclosure
+  without entering edit mode (`cellFocus.ts` skips `notebook.cell.edit` for dropdown
+  cells); double-click enters edit mode; `←`/`→` are host-side keybindings
+  (`dropdownFocus.ts`) that message the renderer with a hash of the cell source
+  (`src/core/cellHash.ts`), because the preview iframe does not receive keyboard
+  focus after a click.
 - **`{code-cell}` fences** shown as plain `<pre>` code (execution is handled by the
   controller, not the renderer).
 - **HTML comments** rendered visibly (see `mystComment.ts`).
 
-MyST **role** syntax (`{eq}`…``, `{cite}`…`) and **target labels** (`(name)=`) are
-NOT rendered inline — `{cite}` roles are surfaced only in the knowledge graph, and
-target labels appear as source text.
+MyST `{eq}` roles and `(name)=` targets are rendered into links/anchors within a
+cell (see `src/core/crossRef.ts`); `{cite}` roles are surfaced only in the knowledge
+graph, not rendered inline.
 
 ### Test structure
 
 - Unit tests: `src/**/*.test.ts`, run via vitest. VS Code is stubbed (`src/__stubs__/vscode.ts`). Core modules (`blockSplitter`, `serializer`, `kernelResolution`, `tags`, `shorthand`, `mathFence`, etc.) are tested pure.
-- Integration/smoke tests: `src/test/smoke.test.ts`, run via `@vscode/test-cli` in a real VS Code instance. Needs `npm run build` first.
+- Integration/smoke tests: `src/test/**/*.test.ts` (e.g. `smoke.test.ts`, `dropdownMessaging.test.ts`), run via `@vscode/test-cli` in a real VS Code instance. Needs `npm run build` first.
 
 ## Key constraints
 

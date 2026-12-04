@@ -49,9 +49,13 @@
 |------|------|----------|
 | **内联渲染** | 正文和数学公式（`$…$`、`$$…$$`）在焦点离开时原地渲染 | 只需输入，然后移动到另一个单元格 |
 | **`:::` 指令渲染** | 提示框（`:::{note}`、`:::{warning}`、`:::{tip}`、`:::{danger}` 等）内联渲染，带有彩色边框、图标和完整 markdown 正文内容 | 输入 `:::{note}`，然后写内容，`:::` 关闭 |
+| **可折叠块** | `:::{dropdown} Title` 渲染为原生可折叠块（无需 JavaScript），正文支持 markdown、公式、代码和嵌套指令 | 点击标题展开/收起，双击进入编辑，`←` / `→` 也可收起/展开；加 `:open:` 默认展开 |
+| **交叉引用** | 章节目标 `(name)=`、带编号的公式 `$$…$$ (label)` 和 `{eq}` 角色可在同一单元格内解析为锚点/链接 | 在标题上方写 `(name)=`，用 `$$…$$ (label)` 标记公式，再用 `{eq}` 角色引用 |
+| **脚注** | `[^1]` 引用渲染为上标，定义显示在单元格底部 | 在同一个 block 内写 `text[^1]` 和 `[^1]: 注释` |
+| **Frontmatter 卡片** | 开头的 YAML 块渲染为紧凑的元数据卡片，而不是原始 YAML | 文件以 `---` 开头，写 `title:` / `author:` / `date:` … 再以 `---` 结束 |
 | **可执行代码块** | `{code-cell}` 代码块通过 Jupyter 运行，输出实时流式显示 | `Ctrl+Shift+E` 插入，`Shift+Enter` 运行，或点击单元格上的 `▶ Run` |
 | **▶ Run 按钮** | 每个代码单元格右下角显示 `▶ Run` 按钮，执行时切换为 `⏳ Running...` | 点击 `▶ Run` 即可执行该单元格 |
-| **快速编辑** | 切换到其他 markup 单元格时自动进入编辑模式 | 点击另一个 cell，或在当前 cell 上按 Enter |
+| **快速编辑** | 切换到其他 markup 单元格时自动进入编辑模式（dropdown 单元格单击保持预览，双击进入编辑） | 点击另一个 cell，或在当前 cell 上按 Enter |
 | **知识图谱** | `[[wikilinks]]`、反向链接和 D3 力导向图——支持 MyST，`{cite}` 角色可作为图谱节点 | `Ctrl+Shift+G` 打开图谱 |
 | **Zotero 引用** | 从你的 Zotero 库中插入 `{cite}` 引用，一条命令完成配置 | 运行 **MyST: Configure Zotero Citations**，然后 `Alt+Shift+Z` |
 | **数学符号面板** | 收藏常用 LaTeX 符号（持久化到 `.vscode/myst-symbols.json`），快捷键插入 | 在 `$…$` 或 `$$…$$` 中输入 `\` 触发自动补全，或 `Ctrl+Shift+M` 打开选择器 |
@@ -176,6 +180,7 @@ myst-notebook/
 │   ├── kernelSession.ts      # Jupyter 内核生命周期管理
 │   ├── cellStatusBar.ts      # 代码单元格 ▶ Run 按钮
 │   ├── cellFocus.ts          # 单击进入编辑模式
+│   ├── dropdownFocus.ts      # ←/→ 折叠 dropdown（renderer 消息）
 │   ├── enterSplit.ts         # Enter 键分割单元格
 │   ├── mathCompletion.ts     # LaTeX 自动补全
 │   ├── core/                 # 纯函数：分割、序列化、标签、模板
@@ -195,6 +200,9 @@ myst-notebook/
 
 - **点击已选中的 markup 单元格**不会自动进入编辑模式（VS Code API 限制——没有公开方法检测对渲染后 webview 内容的点击）。切换到其他单元格、按 Enter、或使用单元格工具栏的 Edit 按钮。
 - `figure`/`image` 指令中的**相对本地图片路径**可能在渲染器沙箱中无法解析。请使用绝对 `https://` URL 或 data URI。
+- **跨单元格的链接和锚点不会在编辑器中跳转** —— VS Code 的 notebook 渲染器逐单元格渲染，不解析跨单元格的 `#fragment` 链接；`jupyter-book build` / MyST 构建产物中会正常解析，但编辑器内引用与被引用目标必须位于**同一个单元格**才会显示为可点击链接。
+- **脚注定义必须与引用位于同一个单元格** —— cell splitter 会把 `[^label]:` 定义附着到紧邻的前一段落；如果定义隔了空行（位于另一个块），它会在自己的单元格中渲染，引用就找不到它。
+- **Dropdown 标题按纯文本处理** —— `<summary>` 行内的 markdown（如 `:::{dropdown} **Bold**`）不会解析，请使用纯文本或 `▶` 之类的符号。
 - **CRLF 换行符**不在 v1 范围内（假定为 LF）。
 - 首次保存时，块之间的**空行会被规范化**为一个空行。已经规范的原始文件可以实现逐字节无损往返。
 

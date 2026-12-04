@@ -8,7 +8,7 @@ workspace.
 | File | Level | Shows |
 | --- | --- | --- |
 | `c4-1-context.svg` | System context | The author, MyST Notebook, and the external systems it talks to (VS Code, ms-python, the Python env / Jupyter server, Zotero). KaTeX is now vendored offline (no CDN dependency). |
-| `c4-2-container.svg` | Container | The two shipped bundles (`dist/extension.js`, `dist/renderer/mystRenderer.js`) plus the pure `src/core` library, and how they wire to the externals. |
+| `c4-2-container.svg` | Container | The three shipped bundles (`dist/extension.js`, `dist/renderer/mystRenderer.js`, `dist/graph/webview.js`) plus the pure `src/core` library, and how they wire to the externals. |
 | `c4-3-components.svg` | Component | Inside the extension-host bundle: activation, serializer, and the `discover → rank → pick → ensure-deps → start` kernel stack (`pythonEnvService`, `kernelPicker`, `envSetup`, `kernelSession`, `MystController`). |
 | `myst-notebook-c4.dsl` | — | Structurizr DSL source containing **all** views (the SVGs are single-view renders of it). |
 

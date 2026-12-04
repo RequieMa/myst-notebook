@@ -49,12 +49,13 @@ To make MyST Notebook the default for `.md` files: **Command Palette → Configu
 |------------|-------------|------------|
 | **Inline rendering** | Prose and math (`$…$`, `$$…$$`) render in place when you move focus | Just type, then move to another cell |
 | **`:::` directive rendering** | Admonitions (`:::{note}`, `:::{warning}`, `:::{tip}`, `:::{danger}`, etc.) render inline with colored borders, icons, and full markdown body content | Type `:::{note}` then your content, close with `:::` |
+| **Collapsible dropdowns** | `:::{dropdown} Title` renders as a native collapsible block (no JavaScript); the body supports markdown, math, code and nested directives | Click the summary to toggle, double-click to edit, `←` / `→` to collapse/expand; add `:open:` to start expanded |
 | **Cross-references** | Section targets `(name)=`, numbered equations `$$…$$ (label)`, and the `{eq}` role resolve as anchors/links within a cell | Put `(name)=` above a heading, label equations with `$$…$$ (label)`, reference them with the `{eq}` role |
 | **Footnotes** | `[^1]` references render as superscripts with their definitions at the bottom of the cell | Write `text[^1]` and a `[^1]: note` definition in the same block |
 | **Frontmatter card** | A leading YAML block renders as a compact metadata card instead of raw YAML | Open the file with `---`, then `title:` / `author:` / `date:` … then `---` |
 | **Executable code cells** | `{code-cell}` blocks run through Jupyter, output streams live | `Ctrl+Shift+E` to insert, `Shift+Enter` to run, or click `▶ Run` on the cell |
 | **▶ Run button** | Every code cell has a `▶ Run` button at its bottom-right corner that shows `⏳ Running...` while the cell executes | Click `▶ Run` to execute that cell |
-| **Quick-edit** | Switching to a markup cell auto-enters edit mode | Click a different cell, or press Enter on the current one |
+| **Quick-edit** | Switching to a markup cell auto-enters edit mode (dropdown cells stay in preview — double-click them to edit) | Click a different cell, or press Enter on the current one |
 | **Knowledge graph** | `[[wikilinks]]`, backlinks, and a D3 force graph — MyST-aware, including `{cite}` roles as nodes | `Ctrl+Shift+G` to open the graph |
 | **Zotero citations** | Insert `{cite}` references from your Zotero library, one command to configure | Run **MyST: Configure Zotero Citations**, then `Alt+Shift+Z` |
 | **Math palette** | Collect frequently-used LaTeX symbols (persisted to `.vscode/myst-symbols.json`), insert with hotkeys | Type `\` inside `$…$` or `$$…$$` for autocomplete, or `Ctrl+Shift+M` for the picker |
@@ -179,6 +180,7 @@ myst-notebook/
 │   ├── kernelSession.ts      # Jupyter kernel lifecycle
 │   ├── cellStatusBar.ts      # ▶ Run button on code cells
 │   ├── cellFocus.ts          # single-click cell edit
+│   ├── dropdownFocus.ts      # ←/→ toggle dropdowns (renderer messaging)
 │   ├── enterSplit.ts         # Enter-key cell splitting
 │   ├── mathCompletion.ts     # LaTeX autocomplete
 │   ├── core/                 # pure functions: split, serialize, tags, templates
@@ -200,6 +202,7 @@ myst-notebook/
 - **Relative local image paths** in `figure`/`image` directives may not resolve in the renderer sandbox. Use absolute `https://` URLs or data URIs.
 - **Cross-cell links and anchors don't navigate in the editor** — VS Code's notebook renderer renders each cell independently and does not resolve `#fragment` links (`[](#label)`, `{eq}`…`` links, heading anchors) across cells or scroll to them. They resolve correctly in the built output (`jupyter-book build` / MyST build), but inside the notebook editor a reference must be in the **same cell** as its target to show as a resolved link.
 - **Footnotes must be in the same cell as their references** — the cell splitter keeps a `[^label]:` definition attached to the immediately preceding paragraph, but a definition placed further away (a different blank-line-separated block) renders in its own cell and its references won't find it.
+- **Dropdown summaries are plain text** — inline markdown in the `<summary>` line (e.g. `:::{dropdown} **Bold**`) is not parsed; use plain text or unicode symbols such as `▶`.
 - **CRLF line endings** are out of scope for v1 (LF assumed).
 - **Blank-line normalization** between blocks is canonicalized to one blank line on first save. Already-canonical files round-trip byte-for-byte.
 

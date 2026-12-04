@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.9] - 2026-12-04
+
+### Added
+- **Collapsible dropdowns** — `:::{dropdown} Title` now renders as a native `<details>` / `<summary>` block instead of a static admonition. The body keeps full markdown, math, code and nested directives, and the `:open:` option starts a dropdown expanded. No JavaScript and no raw HTML in the source.
+- **Dropdown interaction** — single click on a dropdown keeps the cell in preview and toggles the disclosure; double-click enters edit mode; `←` / `→` collapse and expand the selected dropdown. Arrow keys are handled by host-side keybindings that message the renderer, because the preview iframe never receives keyboard focus after a click.
+- **Showcase examples** — `myst-showcase.md` now demonstrates a collapsed derivation and an `:open:` dropdown.
+
+### Changed
+- **Directive parser tracks a stack** — nested `:::` directives now close with the token that matches their opener (dropdown → `</details>`, admonition → `</div>`), so dropdowns can contain admonitions and vice versa.
+
 ## [0.2.8] - 2026-10-26
 
 ### Fixed
