@@ -16,6 +16,8 @@ interface RendererContext {
    * contribution declares `requiresMessaging` other than "never".
    */
   onDidReceiveMessage?(listener: (message: unknown) => void): void;
+  /** Renderer → extension-host messaging (same `requiresMessaging` gate). */
+  postMessage?(message: unknown): void;
 }
 
 /**
@@ -433,6 +435,8 @@ export function installDropdownInteractions(ctx?: RendererContext): void {
     if (msg?.type !== 'myst-dropdown-set-open') return;
     const details = (msg.cellHash ? findDropdownByHash(msg.cellHash) : undefined) ?? lastDropdown;
     if (details) details.open = !!msg.open;
+    // Ack lets the extension host (and integration tests) verify delivery.
+    ctx?.postMessage?.({ type: 'myst-dropdown-ack', cellHash: msg.cellHash });
   });
 
   // Fallback for when the preview iframe itself owns keyboard focus.
