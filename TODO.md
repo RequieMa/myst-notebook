@@ -9,7 +9,7 @@
 
 ## 待实现
 
-### 1. 预览中的可折叠内容（`<details>` / `:::{dropdown}`）
+### 1. 预览中的可折叠内容（`<details>` / `:::{dropdown}` / `:class: dropdown`）
 
 **来源**：日常记笔记时，为了版面简洁会把拓展内容（长证明、推导、附录）折叠起来。
 GitHub / Jupyter Book 都支持标准 HTML 写法：
@@ -23,29 +23,44 @@ long proof with **markdown** inside
 </details>
 ```
 
-**现状（已核查代码）**：
+**调研结论（已证实，可行）：走原生 `<details>`，不需要 JS。**
 
-- `renderer/mystRenderer.ts` 的 `html_block` / `html_inline` 除 HTML 注释外原样透传，
-  所以「不跨 cell」的 `<details>` 理论上有机会渲染出来。
-- **真正的阻塞在切分**：`src/core/blockSplitter.ts` 在空行处 flush prose。
-  `<details>` 内部只要有空行（长证明几乎必然有），开标签、正文、闭标签就会被拆进
-  不同的 cell；每个 cell 独立渲染，浏览器会把未闭合标签自动补全 → 折叠块失效或内容错位。
-- `:::{dropdown} Title` 目前命中 admonition 规则，渲染成**静态**方框，不可折叠。
-- 待实测：VS Code notebook 输出对 `<details>` / `<summary>` 的净化白名单。
-  若标签被剥离，则需退化为 renderer 输出受控结构（自定义 class + 点击交互）。
+证据链：
 
-**目标**：
+- VS Code notebook markdown 渲染器
+  (`extensions/markdown-language-features/notebook/index.ts`) 对每个 cell 用
+  `new MarkdownIt({ html: true })` 渲染，然后 `previewNode.innerHTML = ...`。
+  工作区可信时**完全不净化**；不可信时走 DOMPurify，其 `allowedHtmlTags` 白名单明确包含
+  `details` / `summary`，DOMPurify 默认属性表包含 `open` / `style` / `class`。
+  → `<details>` 不会被 VS Code 剥掉（可信/不可信都成立）。
+- 每个 cell 渲染进自己的 shadow root，一次渲染一个 cell → **折叠块必须完整落在同一个 cell**，
+  跨 cell 的 `<details>` 无解。
+- 本仓实测（用真实 `mystRenderer` 插件 + markdown-it 跑）：
+  - 单 cell 的 `<details>…</details>` 已经能正常输出，内部空行之后的 markdown / 公式会正常解析；
+  - `:::{dropdown}` 当前渲染成静态 admonition，标题显示 `DROPDOWN`（自定义标题被丢弃）；
+  - `:class: dropdown` 完全没解析，会作为正文文字显示。
+- **唯一阻塞**：`src/core/blockSplitter.ts` 按空行切块，`<details>` 内含空行时被拆成 3 个 cell。
 
-- [ ] `blockSplitter` 识别 `<details>` … `</details>`（含 `<summary>`），块内空行不切分；
-      序列化 round-trip 不变（只改切分，不改文本）。
-- [ ] `<summary>` 样式适配主题（光标、箭头/三角形、标题行可点击），内容区支持嵌套
-      markdown / 公式 / 代码块。
-- [ ] `:::{dropdown} Title` + `:open:` 选项 → 渲染为真正的 `<details>`（替换当前静态 admonition）。
-- [ ] 单测：`splitBlocks` 保块（含空行、嵌套列表、公式）+ renderer HTML 输出；
-      冒烟：笔记本里点击展开/收起、折叠状态下滚动与复制正常。
-- [ ] 文档：README 功能列表 + CHANGELOG 条目。
+**实现方案**：
 
-**风险**：VS Code 渲染器沙箱可能过滤 HTML；`<details>` 的 `open` 属性在预览重渲染时是否保持需验证。
+- [ ] **A. 原生 HTML**：`blockSplitter` 跟踪 `<details>`…`</details>` 嵌套深度，深度 > 0 时空行不切块；
+      先扫全文确认存在 `</details>` 再进入保护（未闭合不吞文档）。round-trip 不变（只改切分）。
+- [ ] **B. `:::{dropdown} Title` + `:open:`**：directive 用栈记录类型（替代单一 depth），
+      输出 `<details class="myst-dropdown" [open]><summary>Title</summary>…</details>`；
+      内容仍由 markdown-it 原生解析（公式/代码/列表照常）。
+- [ ] **C. `:class: dropdown`**：解析 admonition 选项行，命中时用 `<details>` 包住原 admonition
+      （含图标 + 自定义标题；顺带补上目前被丢弃的 admonition 自定义标题）。
+- [ ] 单测：`splitBlocks` 保块（空行 / 嵌套 / 未闭合 / 代码围栏内）、renderer HTML 输出、选项解析；
+      冒烟：展开/收起、编辑态往返、折叠块内滚动与复制。
+- [ ] 文档 + CHANGELOG；修正 `test-fixtures/smoke-workspace/admonition-test.md` §3
+      （它声称 `:class: dropdown` 已支持，属于错误 fixture）。
+
+**已知限制**：
+
+- `<summary>` 内不解析 markdown（CommonMark html_block 规则），dropdown 标题按纯文本处理。
+- 折叠状态没有持久化：cell 重新渲染（改文本、虚拟滚动回收）会重置为 `open` 初始状态。
+- markdown 单元格里无法执行脚本（innerHTML 不执行 `<script>`，CSP 也拦 inline handler），
+  所以「全部展开/收起」这类交互做不了，原生 details 是唯一稳妥路径。
 
 ### 2. Graph 可视化
 
