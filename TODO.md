@@ -50,15 +50,34 @@ long proof with **markdown** inside
       directive 栈记录类型，dropdown 输出 `<details class="myst-dropdown"><summary>…</summary>…</details>`；
       `:open:` → 原生 `open` 属性；内容仍由 markdown-it 原生解析（公式/代码/列表照常）。
       测试：3 个 renderer 集成测试 + 1 个 splitter 保块测试。
+- [x] **交互（单击/双击/键盘）** — 已实现，详见下方「交互模型」。
 - [ ] **C. `:class: dropdown`** — 未做；`admonition-test.md` 已改用 `:::{dropdown}`，
       若后续要兼容 sphinx-design 写法再补（顺带补上目前被丢弃的 admonition 自定义标题）。
+
+**交互模型（已实现）**：
+
+- **单击** dropdown → 只切换展开/收起，**不进入编辑**。
+  实现：renderer 在 iframe 内以捕获方式监听 `click`，对 dropdown 内的点击
+  `stopPropagation()`，避免触发 VS Code 的 `clickMarkupCell` → focus → 本扩展的
+  "selection change → edit" 链路；`<a>` / `<button>` / `<input>` 等交互元素放行。
+- **双击** dropdown → 进入编辑。VS Code 原生在 markdown 预览上挂了
+  `dblclick → toggleMarkupPreview → setMarkupCellEditState(Editing)`，所以不拦截
+  `dblclick` 即可；单击事件被吞掉不影响 dblclick。
+- **键盘**：summary 获得焦点后，`←` 收起 / `→` 展开（捕获 `keydown`，`preventDefault`）。
+  点击 summary 时会显式 `focus()`，保证方向键立即可用。
+
+**交互取舍**：
+
+- 单击 dropdown 不再选中该 cell（否则 selection change 必然触发编辑）。
+- 因此另一个 cell 处于编辑态时，单击 dropdown 不会触发自动退出编辑。
+- dropdown 内的链接/表单控件保持 VS Code 原生处理（可能仍会选中并进入编辑）。
 
 **已知限制**：
 
 - `<summary>` 内不解析 markdown（CommonMark html_block 规则），dropdown 标题按纯文本处理。
 - 折叠状态没有持久化：cell 重新渲染（改文本、虚拟滚动回收）会重置为 `open` 初始状态。
-- markdown 单元格里无法执行脚本（innerHTML 不执行 `<script>`，CSP 也拦 inline handler），
-  所以「全部展开/收起」这类交互做不了，原生 details 是唯一稳妥路径。
+- cell 源码里写 `<script>` 不会执行（innerHTML 语义 + CSP）；但 renderer 模块本身运行在
+  webview 里，可以挂事件监听——上面的单击/双击/键盘交互就是这么做出来的。
 
 ### 2. Graph 可视化
 
