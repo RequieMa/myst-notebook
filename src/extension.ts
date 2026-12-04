@@ -16,6 +16,7 @@ import { initLog, log } from './log';
 import { registerGraphFeatures } from './graph';
 import { registerCellStatusBar } from './cellStatusBar';
 import { registerSingleClickEdit } from './cellFocus';
+import { registerDropdownKeyboard } from './dropdownFocus';
 import { registerFontSize } from './fontSize';
 import { registerCellSelection } from './cellSelection';
 
@@ -38,6 +39,9 @@ export function activate(context: vscode.ExtensionContext) {
 
   // Single-click to enter edit mode (selection-change path)
   registerSingleClickEdit(context);
+
+  // Left/Right toggle dropdowns while a dropdown cell is selected
+  registerDropdownKeyboard(context);
 
   // Font-size shortcuts + status-bar dropdown
   registerFontSize(context);

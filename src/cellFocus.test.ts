@@ -28,7 +28,7 @@ describe('cellFocus', () => {
       cellAt: (i: number) => ({
         index: i,
         kind: 1,
-        document: { uri: { toString: () => `cell://${i}` } },
+        document: { uri: { toString: () => `cell://${i}` }, getText: () => '# heading' },
       }),
       cellCount: 10,
       uri: { toString: () => 'file:///test.md' },
@@ -41,12 +41,18 @@ describe('cellFocus', () => {
       selections?: Array<{ start: number; end: number; isEmpty: boolean }>;
       cellKind?: number;
       cellCount?: number;
+      cellText?: string;
     } = {},
   ): void {
     const cellKind = opts.cellKind ?? 1;
     const nb = makeNotebook(notebookType);
     nb.cellCount = opts.cellCount ?? 10;
-    nb.cellAt = (i: number) => ({ index: i, kind: cellKind, document: { uri: { toString: () => `cell://${i}` } } });
+    const cellText = opts.cellText ?? '# heading';
+    nb.cellAt = (i: number) => ({
+      index: i,
+      kind: cellKind,
+      document: { uri: { toString: () => `cell://${i}` }, getText: () => cellText },
+    });
 
     const selections = opts.selections ?? [{ start: 0, end: 1, isEmpty: false }];
 
@@ -198,6 +204,23 @@ describe('cellFocus', () => {
 
     const editCalls = callArgs.filter((c) => c.command === 'notebook.cell.edit');
     expect(editCalls.length).toBe(1);
+  });
+
+  it('selects a dropdown cell without entering edit mode and publishes the context key', async () => {
+    registerSingleClickEdit({ subscriptions: [] } as any);
+    fireSelection('myst-notebook', {
+      selections: [{ start: 0, end: 1, isEmpty: false }],
+      cellText: ':::{dropdown} ▶ Proof\n\nbody\n:::',
+    });
+    await vi.advanceTimersByTimeAsync(60);
+
+    const editCalls = callArgs.filter((c) => c.command === 'notebook.cell.edit');
+    expect(editCalls.length).toBe(0);
+
+    const contextCalls = callArgs.filter(
+      (c) => c.command === 'setContext' && c.args[0] === 'mystNotebookDropdownCellFocused',
+    );
+    expect(contextCalls.some((c) => c.args[1] === true)).toBe(true);
   });
 
   it('does not re-enter edit mode after a cell is deleted (cell count decreases)', async () => {

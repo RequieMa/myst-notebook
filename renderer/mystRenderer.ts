@@ -6,10 +6,16 @@ import { parseMathBlock } from '../src/core/mathFence';
 import { collectLabels, formatEquationRef, type LabelInfo } from '../src/core/crossRef';
 import { installFootnotes } from './footnotePlugin';
 import { installFrontmatter } from './frontmatterPlugin';
+import { cellHash } from '../src/core/cellHash';
 
 /** Minimal subset of VS Code's RendererContext — what we actually use. */
 interface RendererContext {
   getRenderer(id: string): Promise<{ extendMarkdownIt(fn: (md: MarkdownIt) => MarkdownIt): void } | undefined>;
+  /**
+   * Renderer → extension-host messaging. Only present when the renderer
+   * contribution declares `requiresMessaging` other than "never".
+   */
+  onDidReceiveMessage?(listener: (message: unknown) => void): void;
 }
 
 /**
@@ -35,7 +41,7 @@ export async function activate(ctx: RendererContext) {
 
   ensureKatexCss();
   ensureCrossRefCss();
-  installDropdownInteractions();
+  installDropdownInteractions(ctx);
 
   markdownItRenderer.extendMarkdownIt((md: MarkdownIt) => {
     // Additive plugins: footnotes and frontmatter (each idempotent; frontmatter
@@ -247,6 +253,11 @@ export async function activate(ctx: RendererContext) {
         if (isDropdown) {
           const token = state.push('myst_dropdown_open', 'details', 1);
           token.attrSet('title', title || 'Details');
+          // The host and the renderer identify the cell by a hash of its source
+          // (the public API does not expose VS Code's internal cell id).
+          const cellSource: string =
+            (state.env as any)?.outputItem?.text?.() ?? state.src;
+          token.attrSet('data-myst-cell', cellHash(cellSource));
           if (open) token.attrSet('open', '');
           token.block = true;
           token.map = [startLine, nextLine];
@@ -300,7 +311,8 @@ export async function activate(ctx: RendererContext) {
       const token = tokens[idx];
       const title = md.utils.escapeHtml(token.attrGet('title') || 'Details');
       const open = token.attrGet('open') !== null ? ' open' : '';
-      return `<details class="myst-dropdown"${open} tabindex="0" style="margin: 8px 0; padding: 2px 12px; border-left: 2px solid var(--vscode-textBlockQuote-border, rgba(108,92,231,0.35)); background: var(--vscode-textBlockQuote-background, rgba(108,92,231,0.04)); border-radius: 0 4px 4px 0;">
+      const cell = md.utils.escapeHtml(token.attrGet('data-myst-cell') || '');
+      return `<details class="myst-dropdown"${open} tabindex="0" data-myst-cell="${cell}" style="margin: 8px 0; padding: 2px 12px; border-left: 2px solid var(--vscode-textBlockQuote-border, rgba(108,92,231,0.35)); background: var(--vscode-textBlockQuote-background, rgba(108,92,231,0.04)); border-radius: 0 4px 4px 0;">
 <summary style="cursor: pointer; font-weight: 600; padding: 4px 0;">${title}</summary>
 <div class="myst-dropdown-body" style="padding: 2px 0 4px 16px;">`;
     };
@@ -351,88 +363,63 @@ export async function activate(ctx: RendererContext) {
 /**
  * Interaction glue for `:::{dropdown}` blocks inside the notebook webview.
  *
- * VS Code's markdown cell preview wires two listeners on the cell element:
- *   - `click`    → `clickMarkupCell` → focus the cell; our extension turns that
- *                  selection change into edit mode.
- *   - `dblclick` → `toggleMarkupPreview` → enter edit mode.
+ * Clicking a dropdown cell follows VS Code's normal path (`clickMarkupCell`), so
+ * the cell gets selected. The extension host then deliberately does NOT enter
+ * edit mode for dropdown cells; double-click keeps VS Code's native
+ * `dblclick → toggleMarkupPreview` behavior and enters edit mode.
  *
- * For dropdowns we want the inverse mapping: single click toggles the
- * disclosure, double click edits the source. Stopping click propagation before
- * the cell listener runs achieves that, keeps focus inside the preview (so arrow
- * keys can drive the disclosure), and leaves the native dblclick handler
- * untouched. Link and form-control clicks are exempt so their default handling
- * keeps working.
+ * Arrow keys cannot be handled here: after a click the notebook cell container
+ * (not this preview iframe) owns keyboard focus. The host binds Left/Right while
+ * a dropdown cell is selected and posts `{ type, cellHash, open }` through
+ * renderer messaging; this function applies it to the matching `<details>`.
+ *
+ * A local keydown handler remains as a fallback for when the iframe itself does
+ * own focus (for example after tabbing to a link inside the dropdown).
  */
-export function installDropdownInteractions(): void {
+export function installDropdownInteractions(ctx?: RendererContext): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   const win = window as any;
   if (win.__mystDropdownInteractions) return;
   win.__mystDropdownInteractions = true;
 
-  // Most recently clicked dropdown. Arrow keys toggle this one when the
-  // preview iframe owns focus, even if the browser did not leave DOM focus on
-  // the summary (VS Code moves focus around after a click).
-  let lastDropdown: HTMLElement | undefined;
+  let lastDropdown: HTMLDetailsElement | undefined;
 
   const pathOf = (event: Event): EventTarget[] => {
     const composedPath = (event as any).composedPath;
     return typeof composedPath === 'function' ? composedPath.call(event) : [];
   };
 
-  const dropdownOf = (event: Event): HTMLElement | undefined => {
+  const dropdownOf = (event: Event): HTMLDetailsElement | undefined => {
     for (const node of pathOf(event)) {
-      if (node instanceof HTMLElement && node.classList.contains('myst-dropdown')) {
+      if (node instanceof HTMLDetailsElement && node.classList.contains('myst-dropdown')) {
         return node;
       }
     }
     return undefined;
   };
 
-  const INTERACTIVE = new Set(['A', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'LABEL']);
-  const isInteractive = (event: Event): boolean =>
-    pathOf(event).some((node) => node instanceof HTMLElement && INTERACTIVE.has(node.tagName));
-
-  // Focus the summary once VS Code has finished its own click handling.
-  // Calling focus() synchronously in the capture listener runs before the
-  // iframe itself is focused, so the browser drops it.
-  const focusDropdown = (details: HTMLElement): void => {
-    const apply = () => {
-      if (!details.isConnected || !(details as HTMLElement).offsetParent) return;
-      const root = details.getRootNode() as ShadowRoot | Document;
-      const summary = details.querySelector(':scope > summary') as HTMLElement | null;
-      const active = (root as any).activeElement;
-      if (active === summary || active === details) return;
-      try {
-        win.focus();
-      } catch {
-        /* webview may block window.focus */
+  /** Find the rendered dropdown whose cell source hashes to `hash`. */
+  const findDropdownByHash = (hash: string): HTMLDetailsElement | undefined => {
+    const roots: (Document | ShadowRoot)[] = [document];
+    for (const el of Array.from(document.querySelectorAll('*'))) {
+      const shadowRoot = (el as HTMLElement).shadowRoot;
+      if (shadowRoot) roots.push(shadowRoot);
+    }
+    for (const root of roots) {
+      for (const candidate of Array.from(root.querySelectorAll('details.myst-dropdown'))) {
+        if ((candidate as HTMLElement).getAttribute('data-myst-cell') === hash) {
+          return candidate as HTMLDetailsElement;
+        }
       }
-      summary?.focus({ preventScroll: true });
-      if ((root as any).activeElement !== summary) {
-        details.focus({ preventScroll: true });
-      }
-    };
-    setTimeout(apply, 0);
+    }
+    return undefined;
   };
 
+  // Remember the last dropdown the user interacted with. The click is NOT
+  // stopped: VS Code selects/focuses the cell, which is what the host needs in
+  // order to bind the arrow keys.
   document.addEventListener(
     'click',
-    (event) => {
-      const details = dropdownOf(event);
-      if (!details) {
-        lastDropdown = undefined;
-        return;
-      }
-      if (isInteractive(event)) return;
-      event.stopPropagation();
-      lastDropdown = details;
-      focusDropdown(details);
-    },
-    true
-  );
-
-  document.addEventListener(
-    'focusin',
     (event) => {
       const details = dropdownOf(event);
       if (details) lastDropdown = details;
@@ -440,10 +427,15 @@ export function installDropdownInteractions(): void {
     true
   );
 
-  // Left/Right collapse/expand. Cell navigation arrows live in the parent
-  // notebook document, so inside the preview iframe these keys are free.
-  // Enter/Space are handled too, for when fallback focus lands on the
-  // <details> container instead of the <summary>.
+  // Host-driven toggles (Left/Right keybindings while a dropdown cell is selected).
+  ctx?.onDidReceiveMessage?.((message: unknown) => {
+    const msg = message as { type?: string; cellHash?: string; open?: boolean };
+    if (msg?.type !== 'myst-dropdown-set-open') return;
+    const details = (msg.cellHash ? findDropdownByHash(msg.cellHash) : undefined) ?? lastDropdown;
+    if (details) details.open = !!msg.open;
+  });
+
+  // Fallback for when the preview iframe itself owns keyboard focus.
   win.addEventListener(
     'keydown',
     (event: KeyboardEvent) => {
@@ -451,13 +443,15 @@ export function installDropdownInteractions(): void {
       const isArrow = key === 'ArrowLeft' || key === 'ArrowRight';
       const isActivate = key === 'Enter' || key === ' ';
       if (!isArrow && !isActivate) return;
-      if (isInteractive(event)) return;
       const target = pathOf(event)[0];
-      if (target instanceof HTMLElement && target.isContentEditable) return;
-
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+      ) {
+        return;
+      }
       const details = (dropdownOf(event) ?? lastDropdown) as HTMLDetailsElement | undefined;
       if (!details || !details.isConnected) return;
-
       event.preventDefault();
       event.stopImmediatePropagation();
       details.open = isArrow ? key === 'ArrowRight' : !details.open;

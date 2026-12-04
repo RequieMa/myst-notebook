@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { containsDropdownDirective } from './core/dropdown';
 
 /**
  * Register single-click cell edit for markup cells, plus auto-preview on
@@ -67,6 +68,7 @@ export function registerSingleClickEdit(context: vscode.ExtensionContext): void 
       navigating.delete(key);
       lastStart.delete(key);
       lastCellCount.delete(key);
+      void vscode.commands.executeCommand('setContext', 'mystNotebookDropdownCellFocused', false);
     }),
   );
 
@@ -102,6 +104,19 @@ export function registerSingleClickEdit(context: vscode.ExtensionContext): void 
           }
         }
       }
+
+      // Dropdown cells are selected on click but must NOT enter edit mode from
+      // that first click: single click should only toggle the disclosure, and
+      // double-click (VS Code's native dblclick handler) enters edit mode.
+      // Publish this as a context key so the Left/Right keybindings can toggle
+      // the dropdown only while such a cell is selected.
+      const dropdownCell =
+        target !== undefined && containsDropdownDirective(nb.cellAt(target).document.getText());
+      void vscode.commands.executeCommand(
+        'setContext',
+        'mystNotebookDropdownCellFocused',
+        dropdownCell,
+      );
 
       // A multi-cell selection (keyboard Ctrl+Up/Down, Shift+click, disjoint
       // Ctrl+click) must not trigger auto-preview: `quitEditAllCells` focuses
@@ -151,6 +166,10 @@ export function registerSingleClickEdit(context: vscode.ExtensionContext): void 
         // A deleted cell leaves the list focused on the surviving cell; do not
         // re-enter edit mode (see the cellsDeleted comment above).
         if (cellsDeleted) return;
+
+        // Dropdown cells stay in preview after a click so the disclosure can be
+        // toggled; double-click enters edit mode via VS Code's native handler.
+        if (dropdownCell) return;
 
         nbEditor.selection = new vscode.NotebookRange(target, target + 1);
         await vscode.commands.executeCommand('notebook.cell.edit');

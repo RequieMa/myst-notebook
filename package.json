@@ -35,7 +35,8 @@
   ],
   "activationEvents": [
     "workspaceContains:**/myst.yml",
-    "onLanguage:markdown"
+    "onLanguage:markdown",
+    "onRenderer:myst-markdown-it"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -58,7 +59,8 @@
         "entrypoint": {
           "extends": "vscode.markdown-it-renderer",
           "path": "./dist/renderer/mystRenderer.js"
-        }
+        },
+        "requiresMessaging": "optional"
       }
     ],
     "views": {
@@ -168,6 +170,16 @@
       }
     ],
     "keybindings": [
+      {
+        "command": "myst-notebook.dropdownCollapse",
+        "key": "left",
+        "when": "notebookType == 'myst-notebook' && notebookEditorFocused && !inputFocus && mystNotebookDropdownCellFocused"
+      },
+      {
+        "command": "myst-notebook.dropdownExpand",
+        "key": "right",
+        "when": "notebookType == 'myst-notebook' && notebookEditorFocused && !inputFocus && mystNotebookDropdownCellFocused"
+      },
       {
         "command": "myst-notebook.graph.show",
         "key": "ctrl+shift+g",

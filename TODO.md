@@ -56,23 +56,28 @@ long proof with **markdown** inside
 
 **交互模型（已实现）**：
 
-- **单击** dropdown → 只切换展开/收起，**不进入编辑**。
-  实现：renderer 在 iframe 内以捕获方式监听 `click`，对 dropdown 内的点击
-  `stopPropagation()`，避免触发 VS Code 的 `clickMarkupCell` → focus → 本扩展的
-  "selection change → edit" 链路；`<a>` / `<button>` / `<input>` 等交互元素放行。
+- **单击** dropdown → 选中该 cell，只切换展开/收起，**不进入编辑**。
+  实现：点击走 VS Code 正常的 `clickMarkupCell`（不拦截），`cellFocus.ts` 检测到该 cell
+  含 `:::{dropdown}` 时跳过 `notebook.cell.edit`，同时把 context key
+  `mystNotebookDropdownCellFocused` 置为 true。
 - **双击** dropdown → 进入编辑。VS Code 原生在 markdown 预览上挂了
-  `dblclick → toggleMarkupPreview → setMarkupCellEditState(Editing)`，所以不拦截
-  `dblclick` 即可；单击事件被吞掉不影响 dblclick。
-- **键盘**：`←` 收起 / `→` 展开，`Enter`/`Space` 切换；在 `window` 捕获 `keydown`，
-  `preventDefault` + `stopImmediatePropagation`。**不依赖 DOM focus 落在 summary 上**：
-  renderer 记录最近点击的 dropdown，只要焦点还在预览 iframe 里（哪怕落在 body），方向键就能生效。
-  点击后用 `setTimeout(0)` 补一次 `focus()`，避免 VS Code 在 click 之后才完成 focus 处理导致丢失。
+  `dblclick → toggleMarkupPreview → setMarkupCellEditState(Editing)`。
+- **键盘**：`←` 收起 / `→` 展开。**不在 renderer 里处理**：点击后键盘焦点在 notebook 的
+  cell container（不在预览 iframe），renderer 根本收不到 keydown。
+  改为 host 侧 keybinding（`cellFocus` 维护 context key，`dropdownFocus.ts` 注册命令），
+  通过 renderer messaging（`requiresMessaging: "optional"`）发
+  `{ type: 'myst-dropdown-set-open', cellHash, open }` 给 renderer，renderer 按
+  `data-myst-cell` 哈希找到对应 `<details>` 并设置 `open`。
+  > 公开 API 不暴露 cell id，所以用 cell 源码的 FNV-1a 哈希（`src/core/cellHash.ts`）
+  > 在 host 与 renderer 之间对齐 cell。
+- **fallback**：若焦点确实落在预览 iframe 内（例如 Tab 到 dropdown 里的链接），
+  renderer 里仍保留一份 `keydown` 处理（`←`/`→`/`Enter`/`Space`）。
 
 **交互取舍**：
 
-- 单击 dropdown 不再选中该 cell（否则 selection change 必然触发编辑）。
-- 因此另一个 cell 处于编辑态时，单击 dropdown 不会触发自动退出编辑。
-- dropdown 内的链接/表单控件保持 VS Code 原生处理（可能仍会选中并进入编辑）。
+- 单击 dropdown 会像普通 markdown cell 一样选中它（不再破坏 selection）。
+- dropdown 内的链接/表单控件保持 VS Code 原生行为。
+- 选中 dropdown cell 时，`←`/`→` 被该 cell 独占（用于折叠），`↑`/`↓` 仍可离开该 cell。
 
 **已知限制**：
 
