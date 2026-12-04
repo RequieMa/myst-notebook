@@ -39,21 +39,19 @@ long proof with **markdown** inside
   - 单 cell 的 `<details>…</details>` 已经能正常输出，内部空行之后的 markdown / 公式会正常解析；
   - `:::{dropdown}` 当前渲染成静态 admonition，标题显示 `DROPDOWN`（自定义标题被丢弃）；
   - `:class: dropdown` 完全没解析，会作为正文文字显示。
-- **唯一阻塞**：`src/core/blockSplitter.ts` 按空行切块，`<details>` 内含空行时被拆成 3 个 cell。
+- **唯一阻塞**（仅针对手写 HTML）：`src/core/blockSplitter.ts` 按空行切块，
+  `<details>` 内含空行时被拆成 3 个 cell；`:::{dropdown}` 的 directive 体本来就受 `:::` 深度保护，
+  不受影响。
 
-**实现方案**：
+**实现方案（已定）**：
 
-- [ ] **A. 原生 HTML**：`blockSplitter` 跟踪 `<details>`…`</details>` 嵌套深度，深度 > 0 时空行不切块；
-      先扫全文确认存在 `</details>` 再进入保护（未闭合不吞文档）。round-trip 不变（只改切分）。
-- [ ] **B. `:::{dropdown} Title` + `:open:`**：directive 用栈记录类型（替代单一 depth），
-      输出 `<details class="myst-dropdown" [open]><summary>Title</summary>…</details>`；
-      内容仍由 markdown-it 原生解析（公式/代码/列表照常）。
-- [ ] **C. `:class: dropdown`**：解析 admonition 选项行，命中时用 `<details>` 包住原 admonition
-      （含图标 + 自定义标题；顺带补上目前被丢弃的 admonition 自定义标题）。
-- [ ] 单测：`splitBlocks` 保块（空行 / 嵌套 / 未闭合 / 代码围栏内）、renderer HTML 输出、选项解析；
-      冒烟：展开/收起、编辑态往返、折叠块内滚动与复制。
-- [ ] 文档 + CHANGELOG；修正 `test-fixtures/smoke-workspace/admonition-test.md` §3
-      （它声称 `:class: dropdown` 已支持，属于错误 fixture）。
+- ~~A. 原生 HTML~~ **不做**：不在 markdown 里手写 HTML。
+- [x] **B. `:::{dropdown} Title` + `:open:`** — 已实现（`renderer/mystRenderer.ts`）：
+      directive 栈记录类型，dropdown 输出 `<details class="myst-dropdown"><summary>…</summary>…</details>`；
+      `:open:` → 原生 `open` 属性；内容仍由 markdown-it 原生解析（公式/代码/列表照常）。
+      测试：3 个 renderer 集成测试 + 1 个 splitter 保块测试。
+- [ ] **C. `:class: dropdown`** — 未做；`admonition-test.md` 已改用 `:::{dropdown}`，
+      若后续要兼容 sphinx-design 写法再补（顺带补上目前被丢弃的 admonition 自定义标题）。
 
 **已知限制**：
 

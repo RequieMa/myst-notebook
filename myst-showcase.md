@@ -138,9 +138,30 @@ Role
 
 ## Collapsible content
 
-:::{dropdown} Show implementation notes
-The entire notebook is stored as plain text, which makes it easy to review with
-Git, search with command-line tools, and reuse in websites or publications.
+Long derivations can be folded away without leaving MyST syntax. Click the
+summary line to expand or collapse it:
+
+:::{dropdown} Derivation: envelope and time constant
+The oscillation is bounded by the envelope $A e^{-\lambda t}$, so the amplitude
+decays by a factor of $e$ every time constant $\tau = 1/\lambda$ seconds.
+
+For $A = 2$ and $\lambda = 0.35$:
+
+- time constant: $\tau \approx 2.86$ s
+- half-life: $t_{1/2} = \ln 2 / \lambda \approx 1.98$ s
+- envelope after 5 s: $2 e^{-1.75} \approx 0.35$
+
+The full expression evaluated by the code cells above is
+$y(t) = A e^{-\lambda t}\sin(2\pi f t)$.
+:::
+
+Add the `:open:` option to start a dropdown expanded — useful when the summary
+line itself carries information you want visible at first glance:
+
+:::{dropdown} Already expanded
+:open:
+
+This dropdown renders with the native `open` attribute set.
 :::
 
 ## Checklist
