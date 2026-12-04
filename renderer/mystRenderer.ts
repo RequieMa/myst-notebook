@@ -187,7 +187,7 @@ export async function activate(ctx: RendererContext) {
       return true;
     });
 
-    // ::: colon-fence directives (admonitions, callouts, etc.)
+    // ::: colon-fence directives (admonitions, callouts, dropdowns, etc.)
     //
     // Uses an open/close TOKEN-PAIR pattern (like markdown-it-container).
     // The inner content between :::{type} and ::: is processed NATIVELY by
@@ -195,8 +195,9 @@ export async function activate(ctx: RendererContext) {
     // blocks all get their standard tokens and renderer rules. No nested
     // md.render() call needed.
     //
-    // Depth is tracked in state.env._mystAdmonDepth so a bare ::: closer
-    // only matches when we're actually inside an admonition.
+    // A stack (state.env._mystDirectiveStack) tracks the open directives so a
+    // bare ::: closer only matches when we are inside a directive, and emits
+    // the close token that fits the opener (`dropdown` → `</details>`).
     md.block.ruler.before('fence', 'myst_colon_fence', (state, startLine, endLine, silent) => {
       const startPos = state.bMarks[startLine] + state.tShift[startLine];
       const max = state.eMarks[startLine];
@@ -207,35 +208,65 @@ export async function activate(ctx: RendererContext) {
 
       if (!isOpener && !isCloser) return false;
 
-      // A bare ::: is only a closer if we're inside at least one admonition.
+      const env = state.env as any;
+      const stack: string[] = env._mystDirectiveStack ?? (env._mystDirectiveStack = []);
+
+      // A bare ::: is only a closer if we're inside a directive.
       // Otherwise it's just text (e.g. in a code example about MyST).
-      if (isCloser) {
-        const depth: number = (state.env as any)._mystAdmonDepth ?? 0;
-        if (depth <= 0) return false;
-      }
+      if (isCloser && stack.length === 0) return false;
 
       if (silent) return true;
 
       if (isOpener) {
-        const depth: number = (state.env as any)._mystAdmonDepth ?? 0;
-        (state.env as any)._mystAdmonDepth = depth + 1;
+        const match = /^:{3,}\s*\{([^}]*)\}\s*(.*)$/.exec(line);
+        const directiveType = (match?.[1] ?? 'note').trim() || 'note';
+        const title = (match?.[2] ?? '').trim();
+        const isDropdown = directiveType === 'dropdown';
 
-        const typeMatch = /^:{3,}\s*\{(.+?)\}/.exec(line);
-        const admonType = typeMatch ? typeMatch[1] : 'note';
-        const token = state.push('myst_admonition_open', 'div', 1);
-        token.attrs = [['class', `myst-admonition myst-admonition-${admonType}`]];
-        token.block = true;
-        token.map = [startLine, startLine + 1];
+        // MyST directive options follow the opener line. Dropdowns understand
+        // `:open:`; consume every leading `:option:` line so none of them leak
+        // into the rendered body as literal text.
+        let open = false;
+        let nextLine = startLine + 1;
+        if (isDropdown) {
+          while (nextLine < endLine) {
+            const p = state.bMarks[nextLine] + state.tShift[nextLine];
+            const e = state.eMarks[nextLine];
+            const option = /^:([\w-]+):\s*(.*)$/.exec(state.src.slice(p, e).trim());
+            if (!option) break;
+            if (option[1].toLowerCase() === 'open') {
+              open = !/^(false|no|0)$/i.test(option[2].trim());
+            }
+            nextLine++;
+          }
+        }
+
+        stack.push(directiveType);
+
+        if (isDropdown) {
+          const token = state.push('myst_dropdown_open', 'details', 1);
+          token.attrSet('title', title || 'Details');
+          if (open) token.attrSet('open', '');
+          token.block = true;
+          token.map = [startLine, nextLine];
+        } else {
+          const token = state.push('myst_admonition_open', 'div', 1);
+          token.attrs = [['class', `myst-admonition myst-admonition-${directiveType}`]];
+          token.block = true;
+          token.map = [startLine, startLine + 1];
+        }
+        state.line = nextLine;
       } else {
-        const depth: number = (state.env as any)._mystAdmonDepth ?? 0;
-        (state.env as any)._mystAdmonDepth = Math.max(0, depth - 1);
-
-        const token = state.push('myst_admonition_close', 'div', -1);
+        const closedType = stack.pop();
+        const token =
+          closedType === 'dropdown'
+            ? state.push('myst_dropdown_close', 'details', -1)
+            : state.push('myst_admonition_close', 'div', -1);
         token.block = true;
         token.map = [startLine, startLine + 1];
+        state.line = startLine + 1;
       }
 
-      state.line = startLine + 1;
       return true;
     });
 
@@ -256,6 +287,25 @@ export async function activate(ctx: RendererContext) {
 
     md.renderer.rules['myst_admonition_close'] = () => {
       return '</div></div>\n';
+    };
+
+    // MyST `:::{dropdown} Title` → native `<details>`/`<summary>`.
+    //
+    // No JavaScript and no raw HTML in the source: the browser provides the
+    // toggle behavior and keyboard accessibility. `:open:` maps to the native
+    // `open` attribute. Styling uses VS Code theme variables with fallbacks so
+    // it follows the active theme in the notebook's shadow root.
+    md.renderer.rules['myst_dropdown_open'] = (tokens, idx) => {
+      const token = tokens[idx];
+      const title = md.utils.escapeHtml(token.attrGet('title') || 'Details');
+      const open = token.attrGet('open') !== null ? ' open' : '';
+      return `<details class="myst-dropdown"${open} style="margin: 8px 0; padding: 2px 12px; border-left: 2px solid var(--vscode-textBlockQuote-border, rgba(108,92,231,0.35)); background: var(--vscode-textBlockQuote-background, rgba(108,92,231,0.04)); border-radius: 0 4px 4px 0;">
+<summary style="cursor: pointer; font-weight: 600; padding: 4px 0;">${title}</summary>
+<div class="myst-dropdown-body" style="padding: 2px 0 4px 16px;">`;
+    };
+
+    md.renderer.rules['myst_dropdown_close'] = () => {
+      return '</div></details>\n';
     };
 
     // Fence handling: show {code-cell} blocks as plain code; default otherwise.

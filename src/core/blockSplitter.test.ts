@@ -24,6 +24,14 @@ describe('splitBlocks — prose and blank lines', () => {
     expect(blocks[0].text).toBe(':::{note}\nLine one.\n\nLine two.\n:::');
   });
 
+  it('keeps a :::{dropdown} block (including :open: and blank lines) as one cell', () => {
+    const text = ':::{dropdown} ▶ Proof\n:open:\n\nLine one.\n\nLine two.\n:::';
+    const blocks = splitBlocks(text);
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0].kind).toBe('prose');
+    expect(blocks[0].text).toBe(text);
+  });
+
   it('collapses multiple consecutive blank lines into a single split', () => {
     const blocks = splitBlocks('A.\n\n\n\nB.\n');
     expect(blocks.map((b) => b.text)).toEqual(['A.', 'B.']);

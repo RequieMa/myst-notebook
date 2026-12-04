@@ -71,17 +71,29 @@ Use this when none of the 10 named types fit your purpose.
 
 ## 3. Dropdown (Collapsible)
 
-:::{note} :class: dropdown
-Click the summary to expand this note. The dropdown uses native HTML `<details>` so it works
-without JavaScript and is keyboard-accessible.
+`:::{dropdown} Title` renders as native `<details>` / `<summary>` — no JavaScript,
+keyboard-accessible, and the body supports full markdown, math, code and nested
+directives.
+
+:::{dropdown} ▶ Proof
+Click the summary to expand this proof.
+
+- supports **markdown**
+- supports math: $e^{i\pi} + 1 = 0$
 :::
 
-:::{warning} :class: dropdown
-**Warning inside a dropdown!** Expands on click. Good for hiding spoilers or optional detail.
+:::{dropdown} Open by default
+:open:
+
+The `:open:` option starts the dropdown expanded.
 :::
 
-:::{admonition} Click to Reveal :class: dropdown
-This is a custom-title admonition that is also collapsible. Combines generic `{admonition}` with `:class: dropdown`.
+:::{dropdown} Outer dropdown
+
+:::{note}
+Nested directives stay balanced.
+:::
+
 :::
 
 ---
@@ -120,10 +132,11 @@ $$ \int_0^\infty e^{-x^2} dx = \frac{\sqrt{\pi}}{2} $$
 Single line, no trailing newline.
 :::
 
-:::{tip} :class: dropdown
+:::{dropdown} Empty dropdown
+
 :::
 
-*(Empty dropdown)*
+*(Empty dropdown — renders as a details element with an empty body)*
 
 ---
 
