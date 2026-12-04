@@ -35,6 +35,7 @@ export async function activate(ctx: RendererContext) {
 
   ensureKatexCss();
   ensureCrossRefCss();
+  installDropdownInteractions();
 
   markdownItRenderer.extendMarkdownIt((md: MarkdownIt) => {
     // Additive plugins: footnotes and frontmatter (each idempotent; frontmatter
@@ -345,6 +346,81 @@ export async function activate(ctx: RendererContext) {
 
     return md;
   });
+}
+
+/**
+ * Interaction glue for `:::{dropdown}` blocks inside the notebook webview.
+ *
+ * VS Code's markdown cell preview wires two listeners on the cell element:
+ *   - `click`    → `clickMarkupCell` → focus the cell; our extension turns that
+ *                  selection change into edit mode.
+ *   - `dblclick` → `toggleMarkupPreview` → enter edit mode.
+ *
+ * For dropdowns we want the inverse mapping: single click toggles the
+ * disclosure, double click edits the source. Stopping click propagation before
+ * the cell listener runs achieves that, keeps focus inside the preview (so arrow
+ * keys can drive the disclosure), and leaves the native dblclick handler
+ * untouched. Link and form-control clicks are exempt so their default handling
+ * keeps working.
+ */
+function installDropdownInteractions(): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const win = window as any;
+  if (win.__mystDropdownInteractions) return;
+  win.__mystDropdownInteractions = true;
+
+  const pathOf = (event: Event): EventTarget[] => {
+    const composedPath = (event as any).composedPath;
+    return typeof composedPath === 'function' ? composedPath.call(event) : [];
+  };
+
+  const dropdownOf = (event: Event): HTMLElement | undefined => {
+    for (const node of pathOf(event)) {
+      if (node instanceof HTMLElement && node.classList.contains('myst-dropdown')) {
+        return node;
+      }
+    }
+    return undefined;
+  };
+
+  const INTERACTIVE = new Set(['A', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'LABEL']);
+  const isInteractive = (event: Event): boolean =>
+    pathOf(event).some((node) => node instanceof HTMLElement && INTERACTIVE.has(node.tagName));
+
+  document.addEventListener(
+    'click',
+    (event) => {
+      if (!dropdownOf(event) || isInteractive(event)) return;
+      event.stopPropagation();
+      // Keep keyboard control in the disclosure: focusing the summary makes
+      // the Left/Right handler below reachable right after a click.
+      const summary = pathOf(event).find(
+        (node): node is HTMLElement => node instanceof HTMLElement && node.tagName === 'SUMMARY'
+      );
+      summary?.focus({ preventScroll: true });
+    },
+    true
+  );
+
+  // Left/Right collapse/expand while the toggle row (or the details box itself)
+  // has focus. Cell navigation arrows live in the parent notebook document, so
+  // these keys would otherwise do nothing inside the preview iframe.
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      const key = (event as KeyboardEvent).key;
+      if (key !== 'ArrowLeft' && key !== 'ArrowRight') return;
+      const details = dropdownOf(event) as HTMLDetailsElement | undefined;
+      if (!details) return;
+      const target = pathOf(event)[0];
+      if (!(target instanceof HTMLElement)) return;
+      if (target.tagName !== 'SUMMARY' && target !== details) return;
+      event.preventDefault();
+      event.stopPropagation();
+      details.open = key === 'ArrowRight';
+    },
+    true
+  );
 }
 
 /** Icon/emoji for each admonition type. */
