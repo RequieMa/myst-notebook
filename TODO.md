@@ -63,8 +63,10 @@ long proof with **markdown** inside
 - **双击** dropdown → 进入编辑。VS Code 原生在 markdown 预览上挂了
   `dblclick → toggleMarkupPreview → setMarkupCellEditState(Editing)`，所以不拦截
   `dblclick` 即可；单击事件被吞掉不影响 dblclick。
-- **键盘**：summary 获得焦点后，`←` 收起 / `→` 展开（捕获 `keydown`，`preventDefault`）。
-  点击 summary 时会显式 `focus()`，保证方向键立即可用。
+- **键盘**：`←` 收起 / `→` 展开，`Enter`/`Space` 切换；在 `window` 捕获 `keydown`，
+  `preventDefault` + `stopImmediatePropagation`。**不依赖 DOM focus 落在 summary 上**：
+  renderer 记录最近点击的 dropdown，只要焦点还在预览 iframe 里（哪怕落在 body），方向键就能生效。
+  点击后用 `setTimeout(0)` 补一次 `focus()`，避免 VS Code 在 click 之后才完成 focus 处理导致丢失。
 
 **交互取舍**：
 

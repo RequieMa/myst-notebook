@@ -300,7 +300,7 @@ export async function activate(ctx: RendererContext) {
       const token = tokens[idx];
       const title = md.utils.escapeHtml(token.attrGet('title') || 'Details');
       const open = token.attrGet('open') !== null ? ' open' : '';
-      return `<details class="myst-dropdown"${open} style="margin: 8px 0; padding: 2px 12px; border-left: 2px solid var(--vscode-textBlockQuote-border, rgba(108,92,231,0.35)); background: var(--vscode-textBlockQuote-background, rgba(108,92,231,0.04)); border-radius: 0 4px 4px 0;">
+      return `<details class="myst-dropdown"${open} tabindex="0" style="margin: 8px 0; padding: 2px 12px; border-left: 2px solid var(--vscode-textBlockQuote-border, rgba(108,92,231,0.35)); background: var(--vscode-textBlockQuote-background, rgba(108,92,231,0.04)); border-radius: 0 4px 4px 0;">
 <summary style="cursor: pointer; font-weight: 600; padding: 4px 0;">${title}</summary>
 <div class="myst-dropdown-body" style="padding: 2px 0 4px 16px;">`;
     };
@@ -363,11 +363,16 @@ export async function activate(ctx: RendererContext) {
  * untouched. Link and form-control clicks are exempt so their default handling
  * keeps working.
  */
-function installDropdownInteractions(): void {
+export function installDropdownInteractions(): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   const win = window as any;
   if (win.__mystDropdownInteractions) return;
   win.__mystDropdownInteractions = true;
+
+  // Most recently clicked dropdown. Arrow keys toggle this one when the
+  // preview iframe owns focus, even if the browser did not leave DOM focus on
+  // the summary (VS Code moves focus around after a click).
+  let lastDropdown: HTMLElement | undefined;
 
   const pathOf = (event: Event): EventTarget[] => {
     const composedPath = (event as any).composedPath;
@@ -387,37 +392,75 @@ function installDropdownInteractions(): void {
   const isInteractive = (event: Event): boolean =>
     pathOf(event).some((node) => node instanceof HTMLElement && INTERACTIVE.has(node.tagName));
 
+  // Focus the summary once VS Code has finished its own click handling.
+  // Calling focus() synchronously in the capture listener runs before the
+  // iframe itself is focused, so the browser drops it.
+  const focusDropdown = (details: HTMLElement): void => {
+    const apply = () => {
+      if (!details.isConnected || !(details as HTMLElement).offsetParent) return;
+      const root = details.getRootNode() as ShadowRoot | Document;
+      const summary = details.querySelector(':scope > summary') as HTMLElement | null;
+      const active = (root as any).activeElement;
+      if (active === summary || active === details) return;
+      try {
+        win.focus();
+      } catch {
+        /* webview may block window.focus */
+      }
+      summary?.focus({ preventScroll: true });
+      if ((root as any).activeElement !== summary) {
+        details.focus({ preventScroll: true });
+      }
+    };
+    setTimeout(apply, 0);
+  };
+
   document.addEventListener(
     'click',
     (event) => {
-      if (!dropdownOf(event) || isInteractive(event)) return;
+      const details = dropdownOf(event);
+      if (!details) {
+        lastDropdown = undefined;
+        return;
+      }
+      if (isInteractive(event)) return;
       event.stopPropagation();
-      // Keep keyboard control in the disclosure: focusing the summary makes
-      // the Left/Right handler below reachable right after a click.
-      const summary = pathOf(event).find(
-        (node): node is HTMLElement => node instanceof HTMLElement && node.tagName === 'SUMMARY'
-      );
-      summary?.focus({ preventScroll: true });
+      lastDropdown = details;
+      focusDropdown(details);
     },
     true
   );
 
-  // Left/Right collapse/expand while the toggle row (or the details box itself)
-  // has focus. Cell navigation arrows live in the parent notebook document, so
-  // these keys would otherwise do nothing inside the preview iframe.
   document.addEventListener(
-    'keydown',
+    'focusin',
     (event) => {
-      const key = (event as KeyboardEvent).key;
-      if (key !== 'ArrowLeft' && key !== 'ArrowRight') return;
-      const details = dropdownOf(event) as HTMLDetailsElement | undefined;
-      if (!details) return;
+      const details = dropdownOf(event);
+      if (details) lastDropdown = details;
+    },
+    true
+  );
+
+  // Left/Right collapse/expand. Cell navigation arrows live in the parent
+  // notebook document, so inside the preview iframe these keys are free.
+  // Enter/Space are handled too, for when fallback focus lands on the
+  // <details> container instead of the <summary>.
+  win.addEventListener(
+    'keydown',
+    (event: KeyboardEvent) => {
+      const key = event.key;
+      const isArrow = key === 'ArrowLeft' || key === 'ArrowRight';
+      const isActivate = key === 'Enter' || key === ' ';
+      if (!isArrow && !isActivate) return;
+      if (isInteractive(event)) return;
       const target = pathOf(event)[0];
-      if (!(target instanceof HTMLElement)) return;
-      if (target.tagName !== 'SUMMARY' && target !== details) return;
+      if (target instanceof HTMLElement && target.isContentEditable) return;
+
+      const details = (dropdownOf(event) ?? lastDropdown) as HTMLDetailsElement | undefined;
+      if (!details || !details.isConnected) return;
+
       event.preventDefault();
-      event.stopPropagation();
-      details.open = key === 'ArrowRight';
+      event.stopImmediatePropagation();
+      details.open = isArrow ? key === 'ArrowRight' : !details.open;
     },
     true
   );
